@@ -121,6 +121,23 @@ void hyp_trap(u64 *x,u64 kind){
     WR(elr_el2,pc+4);
 }
 static void die(const char*m){ fg=0xff4040ff; s_(m); s_("\nrestarting in 60 s\n"); wait_ms(60000); reboot(); }
+/* LZ4 block decoder; caches are off, so copy 8 bytes at a time where alignment allows */
+#define B(a) (*(volatile u8*)(u64)(a))
+static void cpy(u64 d,u64 s,u64 n,int far){
+    if(far && n>=16 && ((d^s)&7)==0){ while(d&7){B(d++)=B(s++);n--;} for(;n>=8;n-=8,d+=8,s+=8) *(volatile u64*)d=*(volatile u64*)s; }
+    while(n--) B(d++)=B(s++);
+}
+static int unlz4(u64 s,u64 sl,u64 d,u64 dl){
+    u64 se=s+sl,d0=d,de=d+dl; u32 nk=0;
+    while(s<se){
+        u32 t=B(s++); u64 n=t>>4; if(n==15){u8 c; do{c=B(s++);n+=c;}while(c==255&&s<se);}
+        if(n>se-s||n>de-d) return 1; cpy(d,s,n,1); d+=n; s+=n; if(s>=se) break;
+        u64 o=B(s)|((u64)B(s+1)<<8); s+=2; n=t&15; if(n==15){u8 c; do{c=B(s++);n+=c;}while(c==255&&s<se);} n+=4;
+        if(!o||o>d-d0||n>de-d) return 1; cpy(d,d-o,n,o>=8); d+=n;
+        if(!(++nk&0xffff)) R(WDT+8)=0x1971;
+    }
+    return d!=de;
+}
 void cmain(u64 dt,u64 image){
     wdt_off();
     u32 on=R(OVL+0x2c),len=0;
@@ -138,14 +155,15 @@ void cmain(u64 dt,u64 image){
         for(u32 y=0;y<H;y++) for(u32 x=0;x<W;x++) px(x,y,0xff000000u); cx=cy=0; fg=0xffffffff;
     } else R(PLOG)=0;
     u64 src=image+0x20000; u32 sum=0;
-    s_("checking kernel... "); for(u64 i=0;i<BLOB_LEN;i+=4) sum+=R(src+i);
-    if(sum!=BLOB_SUM){ hex(sum); die("\nkernel copy is damaged"); } s_("ok\n");
+    s_("checking kernel... "); for(u64 i=0;i<((Z_LEN+3)&~3UL);i+=4) sum+=R(src+i);
+    if(sum!=Z_SUM){ hex(sum); die("\nkernel copy is damaged"); } s_("ok\n");
     s_("testing memory... "); u32 bad=0;
     for(u64 a=KMEM_LO;a<KMEM_HI;a+=0x100000) R(a+0x40)=(u32)(a>>8)^0x5a5a5a5au; DSB();
     for(u64 a=KMEM_LO;a<KMEM_HI;a+=0x100000) if(R(a+0x40)!=((u32)(a>>8)^0x5a5a5a5au)){ if(!bad) {s_("bad at "); hex(a);} bad++; }
     if(bad||traps) die("\nmemory test failed"); s_("ok\n");
-    s_("copying kernel... "); cache_range(KMEM_LO,KMEM_HI-KMEM_LO);
-    for(u64 i=0;i<BLOB_LEN;i+=8) *(volatile u64*)(LOAD+i)=*(volatile u64*)(src+i);
+    s_("unpacking kernel and iPadOS files... "); cache_range(KMEM_LO,KMEM_HI-KMEM_LO);
+if(unlz4(src,Z_LEN,LOAD,BLOB_LEN)) die("\nunpack failed");
+    sum=0; for(u64 i=0;i<BLOB_LEN;i+=4) sum+=R(LOAD+i); if(sum!=BLOB_SUM) die("\nunpacked data is wrong");
     volatile u64*v=(volatile u64*)(BOOTARGS+VIDEO_OFF); v[0]=fb; v[2]=pitch;
     cache_range(LOAD,BLOB_LEN); __asm__ volatile("ic iallu; dsb sy; isb"); s_("ok\n");
     fg=0xff00ff00; s_("\nstarting Apple's kernel...\n"); fg=0xffffffff; wait_ms(3000);

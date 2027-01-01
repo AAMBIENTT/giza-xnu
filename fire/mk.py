@@ -1,6 +1,6 @@
 import struct,sys,json
 cfg=dict(phys=0x50000000,virt=0xfffffff004000000,mem=0x30000000,fb=0x98600000,io=0x10000000,iosz=0x8000000,tb=13000000,cmd='rd=md0 serial=0 -v debug=0x144 -noprogress cs_enforcement_disable=1 amfi_get_out_of_my_way=1')
-d=open('../xnu.macho','rb').read(); P,V=cfg['phys'],cfg['virt']
+d=open('../xnu.strip','rb').read(); P,V=cfg['phys'],cfg['virt']
 n=struct.unpack('<I',d[16:20])[0];o=32;segs=[];top=0
 for _ in range(n):
   c,s=struct.unpack('<II',d[o:o+8])
@@ -37,7 +37,7 @@ def dt(mm): return node([('name',S('device-tree')),('compatible',S('bcm2837')),(
  node([('name',S('arm-io')),('device_type',S('bcm2837-io')),('#address-cells',U(2)),('#size-cells',U(2)),('ranges',Q(0,cfg['io'],cfg['iosz'])),('chip-revision',U(0))]),
 ])
 p=lambda va:va-V+P
-rd=open('../init/launchd','rb').read(); dtb=dt([('RAMDisk',Q(0,0))])
+rd=open('../root.hfs','rb').read(); dtb=dt([('RAMDisk',Q(0,0))])
 rdva=al(dtva+len(dtb),0x4000); dtb=dt([('RAMDisk',Q(p(rdva),al(len(rd),0x4000)))])
 bava=al(rdva+len(rd),0x4000); end=bava+0x4000
 video=Q(cfg['fb'],0,3200,800,1280,32)
@@ -47,6 +47,9 @@ blob=bytes(img).ljust(dtva-base,b'\0')+dtb.ljust(rdva-dtva,b'\0')+rd.ljust(bava-
 open('blob.bin','wb').write(blob)
 json.dump(dict(load=p(base),entry=p(entry),ba=p(bava),top=p(end)),open('layout.json','w')); print({k:hex(v) for k,v in json.load(open('layout.json')).items()},len(blob))
 
-blob+=b'\0'*(-len(blob)%8); open('blob.bin','wb').write(blob)
-sm=sum(struct.unpack('<%dI'%(len(blob)//4),blob))&0xffffffff
-open('layout.h','w').write(''.join('#define %s %#xUL\n'%kv for kv in dict(LOAD=p(base),ENTRY=p(entry),BOOTARGS=p(bava),BLOB_LEN=len(blob),KMEM_LO=P,KMEM_HI=P+cfg['mem'],VIDEO_OFF=40).items())+'#define BLOB_SUM %#xu\n'%sm)
+import lz4.block
+blob+=b'\0'*(-len(blob)%8); z=lz4.block.compress(blob,mode='high_compression',compression=12,store_size=False); zl=len(z); z+=b'\0'*(-len(z)%4)
+open('blob.bin','wb').write(z)
+sm=lambda b:sum(struct.unpack('<%dI'%(len(b)//4),b))&0xffffffff
+open('layout.h','w').write(''.join('#define %s %#xUL\n'%kv for kv in dict(LOAD=p(base),ENTRY=p(entry),BOOTARGS=p(bava),BLOB_LEN=len(blob),Z_LEN=zl,KMEM_LO=P,KMEM_HI=P+cfg['mem'],VIDEO_OFF=40).items())+'#define BLOB_SUM %#xu\n#define Z_SUM %#xu\n'%(sm(blob),sm(z)))
+print('kernel+root',len(blob),'compressed',zl)

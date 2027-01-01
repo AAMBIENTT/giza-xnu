@@ -33,6 +33,8 @@ static void cstart(u64 sp0){
     show("system:         ","kern.ostype"); show("release:        ","kern.osrelease"); show("machine:        ","hw.machine"); show("model:          ","hw.model"); show("kernel:\n  ","kern.version");
     { u64 m=0,l=8; if(sc(274,(u64)"hw.memsize",10,(u64)&m,(u64)&l,0,0)>=0){ p("memory:         "); num((i64)(m>>20)); p(" MB\n"); } }
     p("\n");
+    { /* launchd's job at boot: cache the "what kind of build is this" answers. Two bits each, 2 = known and "no" (Libc variant.c). */
+      u64 v=0x70000000F0000000UL|0x0AAAAAAAUL; i64 r=sc(274,(u64)"kern.osvariant_status",21,0,0,(u64)&v,8); if(r<0){ p("osvariant "); num(-r); p("\n"); } }
     { static const char*const a[]={"/bin/cat","/hello.txt",0}; run(a); }
     { static const char*const a[]={"/bin/cat","/System/Library/CoreServices/SystemVersion.plist",0}; run(a); }
     for(i64 t=1;;t++){ i64 tv[2]={5,0}; sc(93,0,0,0,0,(u64)tv,0); p("still alive, "); num(t*5); p(" seconds\n"); }
