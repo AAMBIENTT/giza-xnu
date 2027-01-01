@@ -98,7 +98,7 @@ void hyp_trap(u64 *x,u64 kind){
     if(kind){
         u32 iar=R(GICC+0xc), id=iar&0x3ff;
         if(id==30){ gic_off(30); ticks++; WR(hcr_el2,HCR_BASE|(1UL<<6)); ISB(); }   /* kernel timer -> virtual FIQ */
-        else if(id==26){ WR(cnthp_tval_el2,SR(cntfrq_el0)); ISB(); secs++; overlay(x,pc,spsr); R(WDT+8)=0x1971; if(secs>=300) reboot(); }
+        else if(id==26){ WR(cnthp_tval_el2,SR(cntfrq_el0)); ISB(); secs++; if(secs==15) R(OVL+0x30)=R(OVL+0x30)&~0x100u; /* fallback: turn per-pixel alpha off */ overlay(x,pc,spsr); R(WDT+8)=0x1971; if(secs>=300) reboot(); }
         if(id<1020) R(GICC+0x10)=iar;
         return;
     }

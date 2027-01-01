@@ -11,6 +11,9 @@ for _ in range(n):
   o+=s
 base=min(s[0] for s in segs); img=bytearray(top-base)
 for va,vs,fo,fs in segs: img[va-base:va-base+fs]=d[fo:fo+fs]
+# giza's display layer uses per-pixel alpha; Apple's 32-bit console colours have alpha 0 (invisible). Make them opaque.
+tab=[0xFFFFFFFF,0,0,0,0x23232323,0x7C007C00,0x00FF0000,0x3FF00000]; pat=struct.pack('<8I',*tab); assert img.count(pat)==1; i=img.index(pat)
+for r in range(8): img[i+r*16+11]=0xff
 # crash log: Pi address 0x3c0fc000 is not RAM on giza -> 0x44510000 (reserved log area, survives restarts)
 pat=struct.pack('<III',0x52980000,0x52880001,0x72a00000|(0x3c0f<<5)); assert img.count(pat)==1; i=img.index(pat)
 img[i:i+12]=struct.pack('<III',0x52800000,0x52880001,0x72a00000|(0x4451<<5))
