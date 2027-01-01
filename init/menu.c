@@ -84,7 +84,7 @@ static const struct btn calc[]={ K(0,0,"7"),K(1,0,"8"),K(2,0,"9"),K(3,0,"/"),K(0
 static const struct btn paint[]={ {0,1190,400,90,"Clear"},{400,1190,400,90,"Back"} };
 static const struct btn*cur; static int ncur,view;
 static void screen(int v){ view=v; cur=v==0?menu:v==1?calc:paint; ncur=v==0?8:v==1?17:2;
-    rect(0,v==2?TOP:BY,W,H-(v==2?TOP:BY),BLACK);
+    rect(0,TOP,W,H-TOP,BLACK);
     rect(0,TOP,W,48,NAVY); const char*t=v==2?"Draw with your fingers":v==1?"Calculator: Apple's /bin/expr":"iPadOS 13.1 programs on a Fire HD 8"; text(16,TOP+8,t,(int)len(t),0,WHITE,NAVY);
     for(int i=0;i<ncur;i++) draw(cur+i,GREY); if(v!=2) show(); }
 static char ex[40]; static int ne;
@@ -105,11 +105,12 @@ static void press(int i){
     case 1: screen(1); calckey('C'); return;
     case 2: procs(); break;
     case 3: RUN("/sbin/mount"); break;
-    case 4: RUN("/bin/mkdir","/private/tmp/demo"); RUN("/bin/ln","/hello.txt","/private/tmp/demo/one.txt"); RUN("/bin/mv","/private/tmp/demo/one.txt","/private/tmp/demo/two.txt");
-            list("/private/tmp/demo"); RUN("/bin/rm","-r","/private/tmp/demo"); list("/"); break;
+    case 4: { static int rw; if(!rw){ if(RUN("/System/Library/Filesystems/hfs.fs/Contents/Resources/mount_hfs","-o","update,rw","/dev/md0","/")) break; rw=1; } }      /* the in-memory disk, never the tablet's storage */
+            RUN("/bin/mkdir","/tmp/demo"); RUN("/bin/ln","/hello.txt","/tmp/demo/one.txt"); RUN("/bin/mv","/tmp/demo/one.txt","/tmp/demo/two.txt");
+            list("/tmp/demo"); RUN("/bin/rm","-r","/tmp/demo"); list("/"); break;
     case 5: RUN("/usr/bin/sed","s/an Amazon Fire HD 8/a three dollar tablet/","/hello.txt"); break;
     case 6: screen(2); return;
-    case 7: o("Restarting...\n"); show(); RUN("/sbin/reboot"); nap(8000); o("asking the kernel directly\n"); show(); SC(55,0,0,0); break; }
+    case 7: o("Restarting...\n"); show(); nap(500); SC(55,0,0,0); o("the kernel said no\n"); break; }
     show(); }
 struct touch { u32 fresh,n; struct { u32 id,x,y; } f[5]; };
 static void cstart(void){

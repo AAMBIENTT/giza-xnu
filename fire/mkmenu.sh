@@ -1,0 +1,1 @@
+LAUNCHD=apple PROGS="/sbin/launchd /usr/libexec/xpcproxy /bin/expr /bin/ln /bin/mkdir /bin/mv /bin/rm /usr/bin/sed /sbin/mount /System/Library/Filesystems/hfs.fs/Contents/Resources/mount_hfs $X" bash /home/claude/giza-xnu/fire/mkroot.sh

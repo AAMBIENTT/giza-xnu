@@ -15,7 +15,7 @@ def go(p):
 for t in sys.argv[2:]: go(t)
 print('\n'.join(sorted(seen)))
 P
-truncate -s ${SZ:-12M} $O; mkfs.hfsplus -s -v giza $O >/dev/null
+truncate -s ${SZ:-24M} $O; mkfs.hfsplus -s -v giza $O >/dev/null
 mk(){ [ "$1" = / ] && return; grep -qx "$1" /tmp/dirs 2>/dev/null && return; mk "$(dirname "$1")"; $T $O mkdir "$1" >/dev/null; echo "$1" >> /tmp/dirs; }
 add(){ mk "$(dirname "$2")"; $T $O add "$1" "$2" >/dev/null; $T $O chmod ${3:-755} "$2" >/dev/null; }
 : > /tmp/dirs; for d in /bin /sbin /dev /private/etc /private/var/db /private/var/run /private/var/log /private/var/root /private/var/tmp /private/tmp /System/Library/LaunchDaemons /usr/libexec; do mk $d; done
