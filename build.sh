@@ -20,6 +20,10 @@ sudo mkdir -p "$SDK/usr/local"
 sudo mkdir -p "$SDK/usr/local/include"
 sudo ditto "$W/libplatform/private" "$SDK/usr/local/include"
 
+sudo mkdir -p "$SDK/usr/local/include/kernel/os"
+sudo cp "$W"/libdispatch/os/firehose_*private.h "$SDK/usr/local/include/kernel/os/"
+mkdir -p "$W/tc" && cp "$SDK/usr/include/TargetConditionals.h" "$W/tc/"
+
 shopt -s nullglob
 cd "$W/xnu"
 # compiler switch that newer clang no longer accepts
@@ -30,6 +34,11 @@ sed -i '' 's/-- ${OTHER_IIG_CFLAGS}/-- $(filter-out -arch arm64,${OTHER_IIG_CFLA
 perl -pi -e 's/^(\s*IORPCMessageMach \* reply;)/$1\n\tIORPCMessage     * kernelContent;/' iokit/DriverKit/IORPC.h iokit/IOKit/IORPC.h
 perl -pi -e 's/^(\t\$\(IIG\).*)$/$1\n\tperl -pi -e "s{::CreateWithTypeName\\(}{::Create(}; s{^\\s+typeName(\\.get\\(\\))?,\\s*\\\$\$}{\\n}" \$(patsubst %.h,%.iig.cpp,\$@)/' iokit/DriverKit/Makefile
 sed -n 41,46p iokit/DriverKit/Makefile
+# newer clang prints one-character .ascii strings as .byte, which hides single-digit
+# structure offsets from the assym.s generator; a leading $ (already stripped by sed) avoids it
+perl -pi -e 's/\.ascii \\"%0\\"/.ascii \\"\$%0\\"/' osfmk/arm64/genassym.c
+grep -n 'ascii' osfmk/arm64/genassym.c
+perl -pi -e 's/\bNULL\b/false/ if $. == 3619' iokit/Kernel/IOPMrootDomain.cpp; sed -n 3619p iokit/Kernel/IOPMrootDomain.cpp
 # Python 2 script ported to Python 3
 cp "$ROOT/files/makekdebugevents.py" bsd/kern/makekdebugevents.py
 for p in "$ROOT"/patches/*.patch; do patch -p1 < "$p" || exit 1; done
@@ -52,7 +61,7 @@ firehose() {
   cd "$W/libdispatch" && xcrun -sdk macosx clang -arch arm64 -mmacosx-version-min=11.0 -mkernel -nostdinc -O2 -std=gnu11 \
     -DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DAPPLE -D__MACHO__=1 -DLP64 -DPAGE_SIZE_FIXED -DDISPATCH_USE_DTRACE=0 -DXNU_TARGET_OS_OSX -DARM64_BOARD_CONFIG_BCM2837 \
     -I . -I src -I src/firehose -I "$W/libplatform/private/os" -I "$W/libplatform/private" -I "$W/xnu/libkern/firehose" \
-    "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -w -c src/firehose/firehose_buffer.c -o "$W/firehose.o" &&
+    "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -w -c src/firehose/firehose_buffer.c -o "$W/firehose.o" &&
   sudo mkdir -p "$SDK/usr/local/lib/kernel" &&
   sudo xcrun libtool -static -o "$SDK/usr/local/lib/kernel/libfirehose_kernel.a" "$W/firehose.o"
 }
@@ -66,6 +75,6 @@ echo "--- failed targets"; grep -hE '\*\*\* \[' "$OUT"/*.log | sort | uniq -c | 
 echo "--- assym"; f=$(find "$W/obj" -name assym.s | head -1); wc -l "$f"; head -5 "$f"; grep -E 'SS_FLAVOR|SS64_X0|CPU_ISTACKPTR' "$f"
 g=$(find "$W/obj" -name genassym.o | head -1); grep -nE -A4 'SS_FLAVOR|CPU_ISTACKPTR' "$g" | head -20
 echo "--- firehose"; grep -A3 error: "$OUT/firehose.log" | head -20
-echo "--- real faults"; grep -hE '(error|fatal error|Undefined symbols|ld:|dyld)' "$OUT/kernel.log" | grep -vE 'instantiation|ferror|Wno-error' | grep -E 'error:|Undefined|ld:|dyld' | sed 's#/Users/runner/work/giza-xnu/giza-xnu/work/##g' | awk '!s[$0]++' | head -90
-cat "$OUT/summary.txt"; echo "--- top errors"; head -5 "$OUT/errors.txt"
+echo "--- real faults"; grep -hE '(error|fatal error|Undefined symbols|ld:|dyld)' "$OUT/kernel.log" | grep -vE 'instantiation|ferror|Wno-error|^ *[0-9]+ \||DEFINITION__|warning:' | grep -E 'error:|Undefined|ld:|dyld' | sed 's#/Users/runner/work/giza-xnu/giza-xnu/work/##g' | awk '!s[$0]++' | head -90
+cat "$OUT/summary.txt"; echo "--- end"
 exit $r
