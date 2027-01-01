@@ -72,7 +72,7 @@ static void procs(void){ static const int mib[3]={1,14,0}; u64 l=sizeof pb; i64 
     tone=2; o("  PID PARENT  PROGRAM\n"); tone=0;
     for(u64 i=0;i+648<=l;i+=648){ int p=*(int*)(pb+i+40),q=*(int*)(pb+i+560); o(p<10?"    ":p<100?"   ":"  "); on(p); o(q<10?"      ":q<100?"     ":"    "); on(q); o("  "); o((char*)pb+i+243); o("\n"); } }
 static void list(const char*d){ static u8 b[4096] __attribute__((aligned(8))); u64 base=0; i64 f=SC(5,d,0,0); tone=2; o(d); o(" has: "); tone=0; if(f<0){ o("error "); on(-f); o("\n"); return; }
-    for(;;){ i64 n=sc(344,(u64)f,(u64)b,sizeof b,(u64)&base,0,0); if(n<=0) break; for(i64 i=0;i<n;){ u32 rl=*(unsigned short*)(b+i+16); if(!rl) break; const char*nm=(const char*)b+i+21; if(nm[0]!='.'){ o(nm); o("  "); } i+=rl; } }
+    for(;;){ i64 n=sc(344,(u64)f,(u64)b,sizeof b,(u64)&base,0,0); if(n<=0) break; for(i64 i=0;i<n;){ u32 rl=*(unsigned short*)(b+i+16); if(!rl) break; const char*nm=(const char*)b+i+21; if(nm[0]>' '&&nm[0]<127&&nm[0]!='.'){ o(nm); o("  "); } i+=rl; } }
     SC(6,f,0,0); o("\n"); }
 /* ---- buttons ---- */
 struct btn { short x,y,w,h; const char*t; };

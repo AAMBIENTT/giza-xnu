@@ -58,7 +58,7 @@ sed -n '36,52p' iokit/KernelConfigTables.cpp; grep -n Giza iokit/conf/files
 # start the plug-ins as soon as IOKit's allocator is up (the real ones load as kexts about here)
 perl -0pi -e 's/(\nvoid\nStartIOKit\()/\nextern "C" void giza_kec_init(void);\n$1/; s/(\n\tIOLibInit\(\);\n)/$1\tgiza_kec_init();\n/' iokit/Kernel/IOStartIOKit.cpp
 # restart: filesystems are already synced here; giza has no power tree for the normal path to wait on
-perl -pi -e 's/^(\s*printf\("MACH Reboot\\n"\);)/$1\n\t\t{ extern int (*PE_halt_restart)(unsigned int); if (PE_halt_restart) { PE_halt_restart(1); } }/' osfmk/arm/machine_routines.c; grep -n -A1 'MACH Reboot' osfmk/arm/machine_routines.c
+perl -pi -e 's/^(\s*printf\("MACH Reboot\\n"\);)/$1\n\t\t{ extern int (*PE_halt_restart)(unsigned int); if (PE_halt_restart) { PE_halt_restart(1); } }/' osfmk/arm64/machine_routines.c; grep -n -A1 'MACH Reboot' osfmk/arm64/machine_routines.c
 perl -0pi -e 's/(\nbsd_init\(void\)\n\{\n)/$1\textern void giza_wait_platform(void);\n\tgiza_wait_platform();\n/' bsd/kern/bsd_init.c; grep -n giza_wait bsd/kern/bsd_init.c
 # mockfs truncates the memory device's page number to 32 bits, which breaks on arm64 kernel addresses
 perl -pi -e 's/uint32_t(\s+mi_base;)/uint64_t$1/' bsd/sys/disk.h
