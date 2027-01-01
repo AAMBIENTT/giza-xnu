@@ -1,0 +1,26 @@
+name: build-xnu
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/build.yml', 'build.sh', 'patches/**']
+permissions:
+  contents: read
+jobs:
+  xnu:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: |
+          sw_vers; uname -m; xcodebuild -version; xcrun -sdk macosx --show-sdk-path
+          ls -d /Applications/Xcode*.app
+      - name: Build
+        run: bash build.sh
+      - name: Save logs and kernel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xnu-output
+          path: out/
+          if-no-files-found: warn
