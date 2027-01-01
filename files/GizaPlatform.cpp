@@ -22,6 +22,7 @@ public:
 	virtual bool getModelName(char * name, int maxLength) APPLE_KEXT_OVERRIDE;
 };
 
+extern void giza_display_start(IOService *);
 static volatile bool gGizaReady;
 
 /* StartIOKit calls this so BSD never races ahead of the platform expert. */
@@ -66,6 +67,7 @@ GizaPlatformExpert::start(IOService * provider)
 	if (trust) { trust->retain(); giza_trust_set(trust->getBytesNoCopy(), trust->getLength()); }
 	OSSafeReleaseNULL(chosen);
 	registerService();
+	giza_display_start(this);
 	IOLog("giza: platform ready\n");
 	gGizaReady = true;
 	return true;

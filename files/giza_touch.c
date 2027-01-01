@@ -30,6 +30,11 @@ static int opened, taken;
 extern void initialize_screen(void *, unsigned int);
 static u32 test_n, test_xy;
 
+volatile u32 *giza_screen_pixels(u32 *pitch);
+volatile u32 *giza_screen_pixels(u32 *pitch) { if (!screen) { return NULL; } *pitch = box[B_PITCH]; return (volatile u32 *)screen; }
+void giza_screen_take(void);
+void giza_screen_take(void) { if (!taken) { taken = 1; initialize_screen(NULL, 5); } }
+
 static int
 g_open(__unused dev_t d, __unused int f, __unused int t, __unused struct proc *p)
 {
@@ -68,7 +73,7 @@ g_write(__unused dev_t d, struct uio *uio, __unused int f)
 	off_t o = uio_offset(uio);
 	user_ssize_t n = uio_resid(uio);
 	if (o < 0 || n < 0 || o > screen_len || n > (user_ssize_t)(screen_len - o)) { return EINVAL; }
-	if (o == 0 && !taken) { taken = 1; initialize_screen(NULL, 5); }        /* a program drawing from the top edge takes the screen from the console */
+	if (o == 0) { giza_screen_take(); }        /* a program drawing from the top edge takes the screen from the console */
 	return uiomove((const char *)(screen + o), (int)n, uio);
 }
 static struct cdevsw g_sw = {
