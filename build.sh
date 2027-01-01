@@ -57,6 +57,7 @@ perl -0pi -e "s/(const char \* gIOKernelConfigTables =\s*\n\s*\"\(\")/\$1\n    \
 sed -n '36,52p' iokit/KernelConfigTables.cpp; grep -n Giza iokit/conf/files
 # start the plug-ins as soon as IOKit's allocator is up (the real ones load as kexts about here)
 perl -0pi -e 's/(\nvoid\nStartIOKit\()/\nextern "C" void giza_kec_init(void);\n$1/; s/(\n\tIOLibInit\(\);\n)/$1\tgiza_kec_init();\n/' iokit/Kernel/IOStartIOKit.cpp
+python3 "$ROOT/files/patch_memdev.py" bsd/dev/memdev.c
 # restart: filesystems are already synced here; giza has no power tree for the normal path to wait on
 perl -pi -e 's/^(\s*printf\("MACH Reboot\\n"\);)/$1\n\t\t{ extern int (*PE_halt_restart)(unsigned int); if (PE_halt_restart) { PE_halt_restart(1); } }/' osfmk/arm64/machine_routines.c; grep -n -A1 'MACH Reboot' osfmk/arm64/machine_routines.c
 perl -0pi -e 's/(\nbsd_init\(void\)\n\{\n)/$1\textern void giza_wait_platform(void);\n\tgiza_wait_platform();\n/' bsd/kern/bsd_init.c; grep -n giza_wait bsd/kern/bsd_init.c
@@ -111,7 +112,8 @@ plugins() {
   "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_kec.c" -o "$W/giza_kec.o" || return 1
   "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_policy.c" -o "$W/giza_policy.o" || return 1
   "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_touch.c" -o "$W/giza_touch.o" || return 1
-  o+=("$W/giza_kec.o" "$W/giza_policy.o" "$W/giza_touch.o")
+  "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_card.c" -o "$W/giza_card.o" || return 1
+  o+=("$W/giza_kec.o" "$W/giza_policy.o" "$W/giza_touch.o" "$W/giza_card.o")
   for f in kern_init kern_support kern_synch; do
     "${C[@]}" -DXNU_KERNEL_PRIVATE -DMACH_KERNEL_PRIVATE -DABSOLUTETIME_SCALAR_TYPE -DNEEDS_SCHED_CALL_T -D__PTHREAD_EXPOSE_INTERNALS__ -Dcurrent_uthread=pt_current_uthread -Dpthread_kern=pt_pthread_kern \
       -I "$K/PrivateHeaders" -I "$K/Headers" -I "$S/PrivateHeaders" -I "$S/Headers" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" \

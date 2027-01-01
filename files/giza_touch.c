@@ -26,7 +26,8 @@ static vm_offset_t screen; static u32 screen_len;
 #include "giza_gt9.h"
 
 static struct giza_touch last;
-static int opened;
+static int opened, taken;
+extern void initialize_screen(void *, unsigned int);
 static u32 test_n, test_xy;
 
 static int
@@ -67,6 +68,7 @@ g_write(__unused dev_t d, struct uio *uio, __unused int f)
 	off_t o = uio_offset(uio);
 	user_ssize_t n = uio_resid(uio);
 	if (o < 0 || n < 0 || o > screen_len || n > (user_ssize_t)(screen_len - o)) { return EINVAL; }
+	if (o == 0 && !taken) { taken = 1; initialize_screen(NULL, 5); }        /* a program drawing from the top edge takes the screen from the console */
 	return uiomove((const char *)(screen + o), (int)n, uio);
 }
 static struct cdevsw g_sw = {
@@ -84,7 +86,7 @@ g_restart(unsigned int type)
 	for (;;) { delay(1000); }
 }
 
-extern dev_t mdevadd(int, uint64_t, unsigned int, int);
+extern void giza_card_start(volatile uint32_t *);
 void giza_touch_start(void);
 void
 giza_touch_start(void)
@@ -97,7 +99,7 @@ giza_touch_start(void)
 		printf("giza: no touch information from the loader\n");
 		return;
 	}
-	if (box[B_DISKPG]) { mdevadd(0, box[B_DISK], box[B_DISKPG], 1); }   /* /dev/md0: a disk image already in memory */
+	giza_card_start(box);
 	gpio = (volatile u32 *)ml_io_map(0x10005000, 0x1000);
 	screen_len = box[B_PITCH] * 1280;
 	screen = ml_io_map_wcomb(box[B_FB], screen_len);
