@@ -1,5 +1,5 @@
 import re
-s=open('home.c').read()+open('start.c').read(); ext=' '.join(re.findall(r'extern ([^;]*);',s))
+s=open('home.c').read()+open('start.c').read()+open('init.c').read(); ext=' '.join(re.findall(r'extern ([^;]*);',s))
 syms=set(re.findall(r'[ *](\w+)\(',ext))|set(re.findall(r'\bk(?:CT|CF)\w+',ext)); syms-={'void','int','S'}
 L={'/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation':lambda x:re.match('k?CF',x),'/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics':lambda x:x.startswith('CG'),'/System/Library/Frameworks/CoreText.framework/CoreText':lambda x:re.match('k?CT',x)}
 rest=set(syms)
