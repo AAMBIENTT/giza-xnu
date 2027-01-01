@@ -20,6 +20,7 @@
 #include <kern/debug.h>
 extern void ccdigest_final_64be(const struct ccdigest_info *, ccdigest_ctx_t, unsigned char *);
 extern int printf(const char *, ...);
+extern uint64_t ml_get_timebase(void);
 #endif
 #define ROL(x, n) (((x) << (n)) | ((x) >> (32 - (n))))
 
