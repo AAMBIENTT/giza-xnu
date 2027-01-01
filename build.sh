@@ -107,7 +107,8 @@ plugins() {
   local C=(xcrun -sdk macosx clang -arch arm64 -mcpu=cortex-a53 -mmacosx-version-min=11.0 -mkernel -nostdinc -O2 -std=gnu11 -fno-builtin -momit-leaf-frame-pointer -fno-strict-aliasing
     -DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DAPPLE -D__MACHO__=1 -DLP64 -DPAGE_SIZE_FIXED -Darm64 -DARM64 -D__ARM64__ -DXNU_TARGET_OS_OSX -DARM64_BOARD_CONFIG_BCM2837 -w -Wno-error=int-conversion -ferror-limit=40)
   "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_kec.c" -o "$W/giza_kec.o" || return 1
-  o+=("$W/giza_kec.o")
+  "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_policy.c" -o "$W/giza_policy.o" || return 1
+  o+=("$W/giza_kec.o" "$W/giza_policy.o")
   for f in kern_init kern_support kern_synch; do
     "${C[@]}" -DXNU_KERNEL_PRIVATE -DMACH_KERNEL_PRIVATE -DABSOLUTETIME_SCALAR_TYPE -DNEEDS_SCHED_CALL_T -D__PTHREAD_EXPOSE_INTERNALS__ -Dcurrent_uthread=pt_current_uthread -Dpthread_kern=pt_pthread_kern \
       -I "$K/PrivateHeaders" -I "$K/Headers" -I "$S/PrivateHeaders" -I "$S/Headers" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" \

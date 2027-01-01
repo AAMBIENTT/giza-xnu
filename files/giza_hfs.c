@@ -12,6 +12,7 @@
 extern struct vnodeopv_desc hfs_vnodeop_opv_desc, hfs_specop_opv_desc, hfs_fifoop_opv_desc;
 extern struct vfsops hfs_vfsops;
 extern int hfs_converterinit(void);
+extern void giza_policy_start(void);
 
 #ifndef panic_on_assert
 bool panic_on_assert = true;
@@ -30,6 +31,7 @@ giza_hfs_start(void)
 	};
 	if (done) { return 0; }
 	done = 1;
+	giza_policy_start();
 	hfs_converterinit();
 	int ret = vfs_fsadd(&vfe, &handle);
 	if (ret) { printf("giza: hfs registration failed (%d)\n", ret); return ret; }
