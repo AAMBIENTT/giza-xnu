@@ -24,6 +24,8 @@ shopt -s nullglob
 cd "$W/xnu"
 # compiler switch that newer clang no longer accepts
 sed -i '' '/enable-trivial-auto-var-init-zero-knowing/d' makedefs/MakeInc.def
+# newer iig picks the architecture itself and rejects -arch
+sed -i '' 's/-- ${OTHER_IIG_CFLAGS}/-- $(filter-out -arch arm64,${OTHER_IIG_CFLAGS})/' iokit/DriverKit/Makefile
 for p in "$ROOT"/patches/*.patch; do patch -p1 < "$p" || exit 1; done
 
 # Values Apple's internal embedded_device_map tool would normally supply
@@ -32,9 +34,13 @@ X=(SDKROOT=macosx HOST_SDKROOT=macosx SDKVERSION=11.0
    ARCH_CONFIGS=ARM64 KERNEL_CONFIGS=DEVELOPMENT MACHINE_CONFIGS=BCM2837
    BUILD_WERROR=0 BUILD_LTO=0 DO_CTFMERGE=0 CTFCONVERT=/usr/bin/true CTFMERGE=/usr/bin/true CTFINSERT=/usr/bin/true
    OBJROOT="$W/obj" SYMROOT="$W/sym" DSTROOT="$W/dst")
-step headers make "${X[@]}" installhdrs
+step headers make -k "${X[@]}" installhdrs
 [ -d "$W/dst" ] && sudo ditto "$W/dst" "$SDK"
 
+# Apple-internal Xcode settings this project includes; empty stand-ins are enough
+DEV=$(xcode-select -p)
+sudo mkdir -p "$DEV/Makefiles/CoreOS/Xcode" "$DEV/AppleInternal/XcodeConfig"
+sudo touch "$DEV/Makefiles/CoreOS/Xcode/BSD.xcconfig" "$DEV/AppleInternal/XcodeConfig/PlatformSupport.xcconfig"
 step firehose xcodebuild install -project "$W/libdispatch/libdispatch.xcodeproj" -target libfirehose_kernel \
   -sdk macosx ARCHS=arm64 SRCROOT="$W/libdispatch" OBJROOT="$W/fh-obj" SYMROOT="$W/fh-sym" DSTROOT="$D"
 [ -d "$D/usr/local" ] && sudo ditto "$D/usr/local" "$SDK/usr/local"
