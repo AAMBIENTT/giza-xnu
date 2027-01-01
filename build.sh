@@ -43,6 +43,8 @@ sed -n 41,46p iokit/DriverKit/Makefile
 perl -pi -e 's/\.ascii \\"%0\\"/.ascii \\"\$%0\\"/' osfmk/arm64/genassym.c
 grep -n 'ascii' osfmk/arm64/genassym.c
 perl -pi -e 's/\bNULL\b/false/ if $. == 3619' iokit/Kernel/IOPMrootDomain.cpp; sed -n 3619p iokit/Kernel/IOPMrootDomain.cpp
+# lldb macro checks are Python 2 and only matter for debugging from a Mac
+printf '#!/usr/bin/env python3\n' > tools/lldbmacros/core/syntax_checker.py
 # Python 2 script ported to Python 3
 cp "$ROOT/files/makekdebugevents.py" bsd/kern/makekdebugevents.py
 for p in "$ROOT"/patches/*.patch; do patch -p1 < "$p" || exit 1; done

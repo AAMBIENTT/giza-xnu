@@ -4,7 +4,7 @@ on:
   push:
     paths: ['.github/workflows/build.yml', 'build.sh', 'patches/**']
 permissions:
-  contents: read
+  contents: write
 jobs:
   xnu:
     runs-on: macos-15
@@ -17,6 +17,14 @@ jobs:
           ls -d /Applications/Xcode*.app
       - name: Build
         run: bash build.sh
+      - name: Publish kernel to output branch
+        run: |
+          mkdir pub && cp out/kernel.development.bcm2837* out/summary.txt pub/
+          cd pub && shasum -a 256 kernel.* > SHA256SUMS && ls -l
+          printf 'Built from Apple open source XNU 6153.141.1 (APSL 2.0) by commit %s.\nSource: https://github.com/apple-oss-distributions/xnu/tree/xnu-6153.141.1 plus build.sh in this repo.\n' "$GITHUB_SHA" > README.md
+          git init -q -b output && git add -A
+          git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Kernel build $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" output
       - name: Save logs and kernel
         if: always()
         uses: actions/upload-artifact@v4
