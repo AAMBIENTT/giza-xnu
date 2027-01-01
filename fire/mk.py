@@ -1,5 +1,5 @@
 import struct,sys,json
-cfg=dict(phys=0x50000000,virt=0xfffffff004000000,mem=0x30000000,fb=0x98600000,io=0x10000000,iosz=0x8000000,tb=13000000,cmd='serial=0 -v debug=0x144 -noprogress cs_enforcement_disable=1 amfi_get_out_of_my_way=1')
+cfg=dict(phys=0x50000000,virt=0xfffffff004000000,mem=0x30000000,fb=0x98600000,io=0x10000000,iosz=0x8000000,tb=13000000,cmd='rd=md0 serial=0 -v debug=0x144 -noprogress cs_enforcement_disable=1 amfi_get_out_of_my_way=1')
 d=open('../xnu.macho','rb').read(); P,V=cfg['phys'],cfg['virt']
 n=struct.unpack('<I',d[16:20])[0];o=32;segs=[];top=0
 for _ in range(n):
@@ -36,13 +36,14 @@ def dt(mm): return node([('name',S('device-tree')),('compatible',S('bcm2837')),(
  node([('name',S('cpus'))],[cpu]),
  node([('name',S('arm-io')),('device_type',S('bcm2837-io')),('#address-cells',U(2)),('#size-cells',U(2)),('ranges',Q(0,cfg['io'],cfg['iosz'])),('chip-revision',U(0))]),
 ])
-t=dt([]); dtb=t
-bava=al(dtva+len(dtb),0x4000); end=bava+0x4000
 p=lambda va:va-V+P
+rd=open('../init/launchd','rb').read(); dtb=dt([('RAMDisk',Q(0,0))])
+rdva=al(dtva+len(dtb),0x4000); dtb=dt([('RAMDisk',Q(p(rdva),al(len(rd),0x4000)))])
+bava=al(rdva+len(rd),0x4000); end=bava+0x4000
 video=Q(cfg['fb'],0,3200,800,1280,32)
 ba=struct.pack('<HHI',2,2,0)+Q(V,P,cfg['mem'],p(end))+video+U(0,0)+Q(dtva)+U(len(dtb))+cfg['cmd'].encode().ljust(int(sys.argv[1]) if len(sys.argv)>1 else 608,b'\0')
 ba+=b'\0'*(-len(ba)%8)+Q(0,cfg['mem'])
-blob=bytes(img).ljust(dtva-base,b'\0')+dtb.ljust(bava-dtva,b'\0')+ba.ljust(0x4000,b'\0')
+blob=bytes(img).ljust(dtva-base,b'\0')+dtb.ljust(rdva-dtva,b'\0')+rd.ljust(bava-rdva,b'\0')+ba.ljust(0x4000,b'\0')
 open('blob.bin','wb').write(blob)
 json.dump(dict(load=p(base),entry=p(entry),ba=p(bava),top=p(end)),open('layout.json','w')); print({k:hex(v) for k,v in json.load(open('layout.json')).items()},len(blob))
 

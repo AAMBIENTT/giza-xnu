@@ -61,6 +61,8 @@ perl -0pi -e 's/(\nbsd_init\(void\)\n\{\n)/$1\textern void giza_wait_platform(vo
 perl -pi -e 's/uint32_t(\s+mi_base;)/uint64_t$1/' bsd/sys/disk.h
 perl -pi -e 's/uint32_t(\s+mockfs_memdev_base;)/uint64_t$1/' bsd/miscfs/mockfs/mockfs.h
 grep -n 'mi_base;' bsd/sys/disk.h; grep -n 'memdev_base;' bsd/miscfs/mockfs/mockfs.h
+# no filesystem kexts exist here, so don't hold the boot 30 s for them
+perl -pi -e 's/(waitForMatchingService\(matching, )30ULL/${1}1ULL/' iokit/bsddev/IOKitBSDInit.cpp; grep -n 'waitForMatchingService(matching' iokit/bsddev/IOKitBSDInit.cpp
 # let the kernel boot a single executable from a memory device
 sed -i '' 's/FILESYS_BASE fdesc \]/FILESYS_BASE fdesc mockfs ]/' config/MASTER.arm64.bcm2837; grep -n mockfs config/MASTER.arm64.bcm2837
 grep -n 'giza_' iokit/Kernel/IOStartIOKit.cpp
