@@ -24,5 +24,5 @@ while read -r f; do add "$R$f" "$f"; done < /tmp/files
 add $R/usr/lib/dyld /usr/lib/dyld; add $R/System/Library/CoreServices/SystemVersion.plist /System/Library/CoreServices/SystemVersion.plist 644
 add $R/private/etc/master.passwd /private/etc/master.passwd 600; add $R/private/etc/group /private/etc/group 644
 printf '\n   This line was printed by Apple'"'"'s own /bin/cat\n   from iPadOS 13.1, running on an Amazon Fire HD 8.\n\n' > /tmp/hello.txt; add /tmp/hello.txt /hello.txt 644
-if [ "$LAUNCHD" = apple ]; then for f in ../jobs/*.plist; do add $f /System/Library/LaunchDaemons/$(basename $f) 644; done; add ../init/status /sbin/giza-status; else add ../init/launchd /sbin/launchd; fi
+if [ "$LAUNCHD" = apple ]; then for f in ../jobs/*.plist; do add $f /System/Library/LaunchDaemons/$(basename $f) 644; done; add ../init/menu /sbin/giza-menu; else add ../init/launchd /sbin/launchd; fi
 fsck.hfsplus -fn $O 2>&1 | tail -1; echo "$(wc -l < /tmp/files) Apple files, free: $($T $O ls / | tail -1)"

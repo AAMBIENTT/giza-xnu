@@ -1,0 +1,107 @@
+/*
+ * /dev/giza for the Fire HD 8 2016 (giza): read = touch state, write at offset = screen pixels.
+ * The loader powers up the touch chip and describes it in a small mailbox; this only polls it.
+ * Also gives the kernel a working restart through the watchdog block.
+ */
+#include <stdint.h>
+#include <sys/types.h>
+#include <sys/errno.h>
+#include <sys/systm.h>
+#include <sys/conf.h>
+#include <sys/uio.h>
+#include <miscfs/devfs/devfs.h>
+
+extern int printf(const char *, ...);
+extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+extern vm_offset_t ml_io_map_wcomb(vm_offset_t, vm_size_t);
+extern void delay(int);
+extern void IOSleep(unsigned int);
+extern int (*PE_halt_restart)(unsigned int);
+
+typedef uint8_t u8; typedef uint32_t u32; typedef uint64_t u64;
+static volatile u32 *gpio, *wdt, *box;
+static vm_offset_t screen; static u32 screen_len;
+#define GP(off) gpio[(off) / 4]
+#define gt_us(n) delay(n)
+#include "giza_gt9.h"
+
+static struct giza_touch last;
+static int opened;
+static u32 test_n, test_xy;
+
+static int
+g_open(__unused dev_t d, __unused int f, __unused int t, __unused struct proc *p)
+{
+	return __sync_bool_compare_and_swap(&opened, 0, 1) ? 0 : EBUSY;
+}
+static int
+g_close(__unused dev_t d, __unused int f, __unused int t, __unused struct proc *p)
+{
+	opened = 0;
+	return 0;
+}
+static int
+g_read(__unused dev_t d, struct uio *uio, __unused int f)
+{
+	int i, r = 0;
+	if (uio_resid(uio) < (user_ssize_t)sizeof(last)) { return EINVAL; }
+	box[B_BEAT]++;
+	for (i = 0; i < 6; i++) {
+		if (box[B_MODE] == 1) {
+			if ((r = gt_poll(&last)) < 0) { return EIO; }
+		} else if (box[B_TN] != test_n || box[B_TXY] != test_xy) {
+			test_n = box[B_TN]; test_xy = box[B_TXY];
+			last.n = test_n ? 1 : 0; last.f[0].id = 0; last.f[0].x = test_xy & 0xffff; last.f[0].y = test_xy >> 16;
+			r = 1;
+		}
+		if (r) { break; }
+		IOSleep(8);
+	}
+	last.fresh = (u32)r;
+	return uiomove((const char *)&last, sizeof(last), uio);
+}
+static int
+g_write(__unused dev_t d, struct uio *uio, __unused int f)
+{
+	off_t o = uio_offset(uio);
+	user_ssize_t n = uio_resid(uio);
+	if (o < 0 || n < 0 || o > screen_len || n > (user_ssize_t)(screen_len - o)) { return EINVAL; }
+	return uiomove((const char *)(screen + o), (int)n, uio);
+}
+static struct cdevsw g_sw = {
+	.d_open = g_open, .d_close = g_close, .d_read = g_read, .d_write = g_write,
+	.d_ioctl = eno_ioctl, .d_stop = eno_stop, .d_reset = eno_reset, .d_select = eno_select,
+	.d_mmap = eno_mmap, .d_strategy = eno_strat, .d_reserved_1 = eno_getc, .d_reserved_2 = eno_putc,
+};
+
+static int
+g_restart(unsigned int type)
+{
+	if (type > 1) { return 0; }     /* 0 halt, 1 restart; leave the panic cases alone so the log can be read */
+	wdt[0] = 0x22000000u | 0x14u;
+	wdt[5] = 0x1209;
+	for (;;) { delay(1000); }
+}
+
+void giza_touch_start(void);
+void
+giza_touch_start(void)
+{
+	int maj;
+	wdt = (volatile u32 *)ml_io_map(0x10007000, 0x1000);
+	PE_halt_restart = g_restart;
+	box = (volatile u32 *)ml_io_map(GBOX, 0x1000);
+	if (box[B_MAGIC] != GBOX_MAGIC || box[B_FB] < 0x41800000u || box[B_PITCH] < 3200 || box[B_PITCH] > 8192) {
+		printf("giza: no touch information from the loader\n");
+		return;
+	}
+	gpio = (volatile u32 *)ml_io_map(0x10005000, 0x1000);
+	screen_len = box[B_PITCH] * 1280;
+	screen = ml_io_map_wcomb(box[B_FB], screen_len);
+	maj = cdevsw_add(-1, &g_sw);
+	if (maj < 0 || !devfs_make_node(makedev(maj, 0), DEVFS_CHAR, 0, 0, 0600, "giza")) {
+		printf("giza: could not create /dev/giza\n");
+		return;
+	}
+	printf("giza: touch and screen ready (mode %d)\n", box[B_MODE]);
+}

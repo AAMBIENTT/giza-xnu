@@ -65,6 +65,24 @@ void on_exception(void){
 }
 void do_brk(void);
 
+#define GP(o) R(0x10005000UL+(o))
+static void gt_us(u32 n){ u64 t=now(),w=(HZ/1000000)*n; while(now()-t<w); }
+#include "giza_gt9.h"
+#define BOX(i) R(GBOX+4*(i))
+/* ---- power chip: reads, plus exactly four writable registers (the two touch supplies) ---- */
+#define PWRAP 0x1000d000UL
+static int pm_idle(void){ for(u32 i=0;i<2000;i++){ u32 v=R(PWRAP+0xa4); u32 f=(v>>16)&7; if(f==6) R(PWRAP+0xa8)=1; else if(f==0&&((v>>21)&1)) return 0; gt_us(1);} return 1; }
+static int pm_rd(u32 a,u32*o){ if(pm_idle()) return 1; R(PWRAP+0xa0)=(a>>1)<<16;
+    for(u32 i=0;i<2000;i++){ u32 v=R(PWRAP+0xa4); if(((v>>16)&7)==6){ *o=v&0xffff; R(PWRAP+0xa8)=1; return 0; } gt_us(1);} return 2; }
+static int pm_set(u32 a,u32 mask,u32 val){ u32 v,c; if(a!=0x50c&&a!=0x532&&a!=0x536&&a!=0x538) return 9;
+    if(pm_rd(a,&v)) return 1; v=(v&~mask)|val; if(pm_idle()) return 2; R(PWRAP+0xa0)=(1u<<31)|((a>>1)<<16)|v; if(pm_rd(a,&c)) return 3; return (c&mask)==val?0:4; }
+static int touch_up(void){ u32 v=0; u8 c[6];
+    if(pm_rd(0x100,&v)||(v&0xff)!=0x23) return 1;
+    p_mode0(46);p_mode0(35);p_low(46);p_low(35);
+    if(pm_set(0x532,0xe0,0xc0)||pm_set(0x538,0xe0,0x60)||pm_set(0x50c,0x8000,0x8000)||pm_set(0x536,0x8000,0x8000)) return 2;
+    wait_ms(30); p_in(GP_SDA);p_in(GP_SCL);p_mode0(GP_SDA);p_mode0(GP_SCL); wait_ms(20);
+    p_low(35); wait_ms(2); p_high(46); wait_ms(6); p_low(35); wait_ms(50); p_in(35); wait_ms(60);
+    if(gt_rd(0x8047,c,6)) return 3; BOX(B_MAXX)=c[1]|(c[2]<<8); BOX(B_MAXY)=c[3]|(c[4]<<8); return 0; }
 #include "layout.h"   /* LOAD ENTRY BOOTARGS BLOB_LEN BLOB_SUM KMEM_LO KMEM_HI VIDEO_OFF */
 #ifndef GICD
 #define GICD 0x10221000UL
@@ -81,13 +99,13 @@ static void reboot(void){ R(WDT+0)=0x22000000u|0x14u; R(WDT+0x14)=0x1209; for(;;
 extern char hyp_vectors[] __attribute__((visibility("hidden")));
 void enter_el1(u64 pc,u64 x0) __attribute__((noreturn));
 void drop_plain(u64 pc,u64 x0) __attribute__((noreturn));
-static u32 secs,ticks,fatal;
+static u32 secs,ticks,fatal,beat,stale;
 static void gic_on(u32 irq){ R(GICD+0x100)=1u<<irq; }
 static void gic_off(u32 irq){ R(GICD+0x180)=1u<<irq; DSB(); }
 static void pad(void){ while(cx<W/8-2) ch(' '); cx=0; cy++; }
 static void overlay(u64 *x,u64 pc,u64 spsr){
     int os=S,ox=cx,oy=cy; u32 of=fg; S=1; cx=0; cy=H/16-5; fg=0xff00ffff;
-    s_("-- giza monitor "); dec(secs); s_("s  ticks "); dec(ticks); s_("  restart at 300s"); pad();
+    s_("-- giza monitor "); dec(secs); s_("s  ticks "); dec(ticks); s_(beat?"  menu stopped":"  restart at 300s"); pad();
     s_("pc "); hex(pc); s_(" lr "); hex(x[30]); s_(" psr "); hex(spsr); pad();
     s_("last fault: why "); hex(SR(esr_el1)); s_(" at "); hex(SR(elr_el1)); s_(" addr "); hex(SR(far_el1)); pad();
     S=os; cx=ox; cy=oy; fg=of;
@@ -98,7 +116,9 @@ void hyp_trap(u64 *x,u64 kind){
     if(kind){
         u32 iar=R(GICC+0xc), id=iar&0x3ff;
         if(id==30){ gic_off(30); ticks++; WR(hcr_el2,HCR_BASE|(1UL<<6)); ISB(); }   /* kernel timer -> virtual FIQ */
-        else if(id==26){ WR(cnthp_tval_el2,SR(cntfrq_el0)); ISB(); secs++; if(secs==15) R(OVL+0x30)=R(OVL+0x30)&~0x100u; /* fallback: turn per-pixel alpha off */ overlay(x,pc,spsr); R(WDT+8)=0x1971; if(secs>=300) reboot(); }
+        else if(id==26){ WR(cnthp_tval_el2,SR(cntfrq_el0)); ISB(); secs++; if(secs==15) R(OVL+0x30)=R(OVL+0x30)&~0x100u; /* fallback: turn per-pixel alpha off */ R(WDT+8)=0x1971;
+            u32 b=BOX(B_BEAT); if(b!=beat){beat=b;stale=0;} else stale++;      /* menu alive: stay out of the way */
+            if(!b||stale>20) overlay(x,pc,spsr); if(stale>=(b?120:300)) reboot(); }
         if(id<1020) R(GICC+0x10)=iar;
         return;
     }
@@ -166,6 +186,15 @@ if(unlz4(src,Z_LEN,LOAD,BLOB_LEN)) die("\nunpack failed");
     sum=0; for(u64 i=0;i<BLOB_LEN;i+=4) sum+=R(LOAD+i); if(sum!=BLOB_SUM) die("\nunpacked data is wrong");
     volatile u64*v=(volatile u64*)(BOOTARGS+VIDEO_OFF); v[0]=fb; v[2]=pitch;
     cache_range(LOAD,BLOB_LEN); __asm__ volatile("ic iallu; dsb sy; isb"); s_("ok\n");
+    for(u32 i=0;i<64;i++) BOX(i)=0;
+    s_("touch screen... "); u32 te=touch_up();
+#ifdef EMU
+    BOX(B_MODE)=2; BOX(B_MAXX)=W; BOX(B_MAXY)=H;
+#else
+    BOX(B_MODE)=te?0:1;
+#endif
+    BOX(B_FB)=fb; BOX(B_PITCH)=pitch; BOX(B_MAGIC)=GBOX_MAGIC; cache_range(GBOX,256);
+    if(te){ s_("not available, step "); dec(te); ch('\n'); } else s_("ok\n");
     fg=0xff00ff00; s_("\nstarting Apple's kernel...\n"); fg=0xffffffff; wait_ms(3000);
     if(el!=2) drop_plain(ENTRY,BOOTARGS);
     WR(vbar_el2,hyp_vectors); WR(hcr_el2,HCR_BASE);
