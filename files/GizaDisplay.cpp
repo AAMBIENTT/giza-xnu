@@ -215,7 +215,7 @@ class IOMobileFramebuffer : public IOService
 {
 	OSDeclareDefaultStructors(IOMobileFramebuffer);
 public:
-	IOLock *lk; GizaSurface *idle; uint32_t swap, frames; thread_call_t tick; uint64_t period, due; OSSet *watchers; bool running;
+	IOLock *lk; GizaSurface *idle; uint32_t swap, frames; thread_call_t tick; uint64_t period, due, beat; OSSet *watchers; bool running;
 	virtual bool start(IOService *p) APPLE_KEXT_OVERRIDE;
 	virtual IOReturn newUserClient(task_t t, void *sec, UInt32 type, OSDictionary *p, IOUserClient **h) APPLE_KEXT_OVERRIDE;
 	void show(uint32_t id, const uint32_t *r);
@@ -223,12 +223,15 @@ public:
 };
 OSDefineMetaClassAndStructors(IOMobileFramebuffer, IOService);
 
+#define VSYNC 5   /* signal numbers: 0 hot plug, 1 power, 2 HDCP, 3 frame info, 4 CRC, 5 refresh */
 class GizaDisplayClient : public IOUserClient
 {
 	OSDeclareDefaultStructors(GizaDisplayClient);
 public:
 	IOMobileFramebuffer *fb; task_t owner; mach_port_t port[8]; OSAsyncReference64 ref[8]; bool on[8];
-	void vsync(IOReturn r, io_user_reference_t arg) { static int n; IOReturn e = sendAsyncResult64WithOptions(ref[0], r, &arg, 1, kIOUserNotifyOptionCanDrop); if (n < 4) { n++; IOLog("giza display: refresh signal sent, result %x\n", e); } }
+	/* frame number, time and frame length, each as two 32-bit halves */
+	void vsync(uint64_t count, uint64_t t, uint64_t period) { io_user_reference_t v[6] = { (uint32_t)count, count >> 32, (uint32_t)t, t >> 32, (uint32_t)period, period >> 32 };
+		static int n; IOReturn e = sendAsyncResult64WithOptions(ref[VSYNC], kIOReturnSuccess, v, 6, kIOUserNotifyOptionCanDrop); if (n < 4) { n++; IOLog("giza display: refresh signal sent, result %x\n", e); } }
 	virtual bool initWithTask(task_t t, void *s, UInt32 type) APPLE_KEXT_OVERRIDE { owner = t; return IOUserClient::initWithTask(t, s, type); }
 	virtual bool start(IOService *p) APPLE_KEXT_OVERRIDE { fb = OSDynamicCast(IOMobileFramebuffer, p); return fb && IOUserClient::start(p); }
 	virtual IOReturn registerNotificationPort(mach_port_t p, UInt32 type, io_user_reference_t) APPLE_KEXT_OVERRIDE { IOLog("giza display: signal port %d = %p\n", (int)type, p); if (type > 7) { return kIOReturnBadArgument; } if (port[type]) { releaseNotificationPort(port[type]); } port[type] = p; return kIOReturnSuccess; }
@@ -280,7 +283,8 @@ IOMobileFramebuffer::fire(thread_call_param_t a, thread_call_param_t)
 	IOMobileFramebuffer *f = (IOMobileFramebuffer *)a; uint64_t t = mach_absolute_time(); bool any = false; IOLockLock(f->lk);
 	OSCollectionIterator *i = OSCollectionIterator::withCollection(f->watchers);
 	while (i) { GizaDisplayClient *c = OSDynamicCast(GizaDisplayClient, i->getNextObject()); if (!c) { break; }
-		if (c->on[0]) { any = true; io_user_reference_t arg = t >> 32; c->vsync((IOReturn)(uint32_t)t, arg); } }
+		if (c->on[VSYNC]) { any = true; c->vsync(f->beat, t, f->period); } }
+	f->beat++;
 	OSSafeReleaseNULL(i); f->running = any; if (any) { f->arm(); } IOLockUnlock(f->lk);
 }
 IOReturn
@@ -300,7 +304,7 @@ GizaDisplayClient::externalMethod(uint32_t sel, IOExternalMethodArguments *a, IO
 	case 0x19: OUT(1); out[0] = 1; return kIOReturnSuccess;
 	case 0x1d: if (a->structureOutputSize < 8) { return kIOReturnBadArgument; } ((float *)a->structureOutput)[0] = 107.6f; ((float *)a->structureOutput)[1] = 172.2f; a->structureOutputSize = 8; return kIOReturnSuccess;   /* millimetres */
 	case 0x48: { if (ni < 4) { return kIOReturnBadArgument; } uint32_t k = (uint32_t)in[2]; static int n48; if (n48 < 6) { n48++; IOLog("giza display: refresh signal %d %s, port %p\n", k, in[0] ? "on" : "off", k < 8 ? port[k] : NULL); } if (k > 7) { return kIOReturnBadArgument; }
-		IOLockLock(fb->lk); if (in[0] && port[k]) { setAsyncReference64(ref[k], port[k], in[0], in[1], owner);   /* with the task, so the message uses the 64-bit layout */ on[k] = true; fb->watchers->setObject(this); if (k == 0 && !fb->running) { fb->running = true; fb->due = mach_absolute_time(); fb->arm(); } } else { on[k] = false; } IOLockUnlock(fb->lk); return kIOReturnSuccess; }
+		IOLockLock(fb->lk); if (in[0] && port[k]) { setAsyncReference64(ref[k], port[k], in[0], in[1], owner);   /* with the task, so the message uses the 64-bit layout */ on[k] = true; fb->watchers->setObject(this); if (k == VSYNC && !fb->running) { fb->running = true; fb->due = mach_absolute_time(); fb->arm(); } } else { on[k] = false; } IOLockUnlock(fb->lk); return kIOReturnSuccess; }
 	case 6: case 0xa: case 0xb: case 0xc: case 0xd: case 0x10: case 0x11: case 0x13: case 0x14: case 0x16: case 0x1b: case 0x1e: case 0x1f: case 0x21: case 0x22: case 0x23: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x37: case 0x39: case 0x45: case 0x49: case 0x4d: case 0x50: return kIOReturnSuccess;
 	case 0xf: for (uint32_t i = 0; i < a->scalarOutputCount; i++) { out[i] = 0; } return kIOReturnSuccess;   /* colour remap: off */
 	case 0x4a: return kIOReturnUnsupported;   /* optional frame details */
