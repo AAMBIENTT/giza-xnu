@@ -21,6 +21,16 @@ public:
 	virtual bool getModelName(char * name, int maxLength) APPLE_KEXT_OVERRIDE;
 };
 
+static volatile bool gGizaReady;
+
+/* StartIOKit calls this so BSD never races ahead of the platform expert. */
+extern "C" void
+giza_wait_platform(void)
+{
+	for (int i = 0; i < 5000 && !gGizaReady; i++) { IOSleep(1); }
+	if (!gGizaReady) { IOLog("giza: platform still not ready after 5 s, continuing\n"); }
+}
+
 #define super IODTPlatformExpert
 OSDefineMetaClassAndStructors(GizaPlatformExpert, IODTPlatformExpert);
 
@@ -51,6 +61,7 @@ GizaPlatformExpert::start(IOService * provider)
 	}
 	registerService();
 	IOLog("giza: platform ready\n");
+	gGizaReady = true;
 	return true;
 }
 

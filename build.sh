@@ -56,7 +56,10 @@ perl -0pi -e "s/(const char \* gIOKernelConfigTables =\s*\n\s*\"\(\")/\$1\n    \
 sed -n '36,52p' iokit/KernelConfigTables.cpp; grep -n Giza iokit/conf/files
 # start the plug-ins as soon as IOKit's allocator is up (the real ones load as kexts about here)
 perl -0pi -e 's/(\nvoid\nStartIOKit\()/\nextern "C" void giza_kec_init(void);\n$1/; s/(\n\tIOLibInit\(\);\n)/$1\tgiza_kec_init();\n/' iokit/Kernel/IOStartIOKit.cpp
-grep -n 'giza_kec_init' iokit/Kernel/IOStartIOKit.cpp
+perl -0pi -e 's/(extern "C" void giza_kec_init\(void\);\n)/$1extern "C" void giza_wait_platform(void);\n/; s/(\n\t\trootNub->registerService\(\);\n)/$1\t\tgiza_wait_platform();\n/' iokit/Kernel/IOStartIOKit.cpp
+# let the kernel boot a single executable from a memory device
+sed -i '' 's/FILESYS_BASE fdesc \]/FILESYS_BASE fdesc mockfs ]/' config/MASTER.arm64.bcm2837; grep -n mockfs config/MASTER.arm64.bcm2837
+grep -n 'giza_' iokit/Kernel/IOStartIOKit.cpp
 # Python 2 script ported to Python 3
 cp "$ROOT/files/makekdebugevents.py" bsd/kern/makekdebugevents.py
 for p in "$ROOT"/patches/*.patch; do patch -p1 < "$p" || exit 1; done
