@@ -17,6 +17,7 @@ extern "C" {
 #include <kern/clock.h>
 extern volatile uint32_t *giza_screen_pixels(uint32_t *pitch);
 extern void giza_screen_take(void);
+extern void giza_port_limit(mach_port_t port, unsigned int n);
 }
 #define RECSIZE 0xdd0
 #define MAXSURF 4096
@@ -234,7 +235,7 @@ public:
 		static int n; IOReturn e = sendAsyncResult64WithOptions(ref[VSYNC], kIOReturnSuccess, v, 6, kIOUserNotifyOptionCanDrop); if (n < 4) { n++; IOLog("giza display: refresh signal sent, result %x\n", e); } }
 	virtual bool initWithTask(task_t t, void *s, UInt32 type) APPLE_KEXT_OVERRIDE { owner = t; return IOUserClient::initWithTask(t, s, type); }
 	virtual bool start(IOService *p) APPLE_KEXT_OVERRIDE { fb = OSDynamicCast(IOMobileFramebuffer, p); return fb && IOUserClient::start(p); }
-	virtual IOReturn registerNotificationPort(mach_port_t p, UInt32 type, io_user_reference_t) APPLE_KEXT_OVERRIDE { IOLog("giza display: signal port %d = %p\n", (int)type, p); if (type > 7) { return kIOReturnBadArgument; } if (port[type]) { releaseNotificationPort(port[type]); } port[type] = p; return kIOReturnSuccess; }
+	virtual IOReturn registerNotificationPort(mach_port_t p, UInt32 type, io_user_reference_t) APPLE_KEXT_OVERRIDE { IOLog("giza display: signal port %d = %p\n", (int)type, p); if (type > 7) { return kIOReturnBadArgument; } if (port[type]) { releaseNotificationPort(port[type]); } port[type] = p; if (type == VSYNC) { giza_port_limit(p, 1); } return kIOReturnSuccess; }
 	virtual IOReturn clientClose() APPLE_KEXT_OVERRIDE { IOLockLock(fb->lk); for (int i = 0; i < 8; i++) { on[i] = false; } fb->watchers->removeObject(this); IOLockUnlock(fb->lk); if (!isInactive()) { terminate(); } return kIOReturnSuccess; }
 	virtual IOReturn externalMethod(uint32_t sel, IOExternalMethodArguments *a, IOExternalMethodDispatch *d, OSObject *t, void *r) APPLE_KEXT_OVERRIDE;
 };

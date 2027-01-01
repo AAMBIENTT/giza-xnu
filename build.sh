@@ -51,7 +51,7 @@ perl -pi -e 's/\bNULL\b/false/ if $. == 3619' iokit/Kernel/IOPMrootDomain.cpp; s
 # lldb macro checks are Python 2 and only matter for debugging from a Mac
 printf '#!/usr/bin/env python3\n' > tools/lldbmacros/core/syntax_checker.py
 # our board driver: compiled in, and matched ahead of Apple's panic-only fallback
-cp "$ROOT/files/GizaPlatform.cpp" iokit/Kernel/GizaPlatform.cpp; cp "$ROOT/files/GizaDisplay.cpp" iokit/Kernel/GizaDisplay.cpp
+cp "$ROOT/files/GizaPlatform.cpp" iokit/Kernel/GizaPlatform.cpp; cp "$ROOT/files/GizaDisplay.cpp" iokit/Kernel/GizaDisplay.cpp; cat "$ROOT/files/giza_port.inc" >> osfmk/ipc/ipc_port.c
 perl -pi -e 's{^(iokit/Kernel/IOPlatformExpert\.cpp\s.*)$}{$1\niokit/Kernel/GizaPlatform.cpp\t\t\t\toptional iokitcpp\niokit/Kernel/GizaDisplay.cpp\t\t\t\toptional iokitcpp}' iokit/conf/files
 perl -0pi -e "s/(const char \* gIOKernelConfigTables =\s*\n\s*\"\(\")/\$1\n    \"   {\"\n    \"     'IOClass'         = GizaPlatformExpert;\"\n    \"     'IOProviderClass' = IOPlatformExpertDevice;\"\n    \"     'IONameMatch'     = bcm2837;\"\n    \"     'IOProbeScore'    = 10000:32;\"\n    \"   },\"/" iokit/KernelConfigTables.cpp
 sed -n '36,52p' iokit/KernelConfigTables.cpp; grep -n Giza iokit/conf/files
