@@ -1,0 +1,10 @@
+--- !tapi-tbd-v3
+archs: [ arm64 ]
+platform: ios
+install-name: /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
+current-version: 1
+compatibility-version: 1
+exports:
+  - archs: [ arm64 ]
+    symbols: [ _CFArrayGetCount, _CFArrayGetValueAtIndex, _CFAttributedStringCreate, _CFDictionaryCreate, _CFRelease, _CFStringCreateWithCString, _CFStringGetCString, _CFURLCreateFromFileSystemRepresentation, _kCFAllocatorDefault, _kCFTypeDictionaryKeyCallBacks, _kCFTypeDictionaryValueCallBacks ]
+...

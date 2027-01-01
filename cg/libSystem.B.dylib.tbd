@@ -1,0 +1,10 @@
+--- !tapi-tbd-v3
+archs: [ arm64 ]
+platform: ios
+install-name: /usr/lib/libSystem.B.dylib
+current-version: 1
+compatibility-version: 1
+exports:
+  - archs: [ arm64 ]
+    symbols: [ _backtrace, _backtrace_symbols_fd, _signal, __exit, _printf, _open, _pwrite, _calloc, _sleep, _setvbuf, ___stdoutp, _exit, _mach_absolute_time, dyld_stub_binder ]
+...

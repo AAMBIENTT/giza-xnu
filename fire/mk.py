@@ -1,5 +1,5 @@
-import struct,sys,json
-cfg=dict(phys=0x50000000,virt=0xfffffff004000000,mem=0x30000000,fb=0x98600000,io=0x10000000,iosz=0x8000000,tb=13000000,cmd='rd=md0 serial=0 -v debug=0x144 -noprogress cs_enforcement_disable=1 amfi_get_out_of_my_way=1')
+import struct,sys,json,os
+cfg=dict(phys=0x50000000,virt=0xfffffff004000000,mem=0x30000000,fb=0x98600000,io=0x10000000,iosz=0x8000000,tb=13000000,cmd='rd='+os.environ.get('RD','md0')+' serial=0 -v debug=0x144 -noprogress cs_enforcement_disable=1 amfi_get_out_of_my_way=1')
 d=open('../xnu.strip','rb').read(); P,V=cfg['phys'],cfg['virt']
 n=struct.unpack('<I',d[16:20])[0];o=32;segs=[];top=0
 for _ in range(n):
@@ -40,7 +40,7 @@ p=lambda va:va-V+P
 rd=open('../root.hfs','rb').read(); dtb=dt([('RAMDisk',Q(0,0))])
 rdva=al(dtva+len(dtb),0x4000); dtb=dt([('RAMDisk',Q(p(rdva),al(len(rd),0x4000)))])
 bava=al(rdva+len(rd),0x4000); end=bava+0x4000
-video=Q(cfg['fb'],0,3200,800,400,32)   # Apple's console gets the top 400 lines, the menu the rest
+video=Q(cfg['fb'],0,3200,800,int(os.environ.get('CH','400')),32)   # Apple's console gets the top 400 lines, the menu the rest
 ba=struct.pack('<HHI',2,2,0)+Q(V,P,cfg['mem'],p(end))+video+U(0,0)+Q(dtva)+U(len(dtb))+cfg['cmd'].encode().ljust(int(sys.argv[1]) if len(sys.argv)>1 else 608,b'\0')
 ba+=b'\0'*(-len(ba)%8)+Q(0,cfg['mem'])
 blob=bytes(img).ljust(dtva-base,b'\0')+dtb.ljust(rdva-dtva,b'\0')+rd.ljust(bava-rdva,b'\0')+ba.ljust(0x4000,b'\0')

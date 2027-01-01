@@ -193,6 +193,9 @@ if(unlz4(src,Z_LEN,LOAD,BLOB_LEN)) die("\nunpack failed");
 #else
     BOX(B_MODE)=te?0:1;
 #endif
+#ifdef DISKPG
+    BOX(B_DISK)=0xA0000000UL>>12; BOX(B_DISKPG)=DISKPG;   /* emulator: disk image preloaded in memory */
+#endif
     BOX(B_FB)=fb; BOX(B_PITCH)=pitch; BOX(B_MAGIC)=GBOX_MAGIC; cache_range(GBOX,256);
     if(te){ s_("not available, step "); dec(te); ch('\n'); } else s_("ok\n");
     fg=0xff00ff00; s_("\nstarting Apple's kernel...\n"); fg=0xffffffff; wait_ms(3000);
