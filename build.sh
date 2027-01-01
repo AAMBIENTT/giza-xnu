@@ -56,7 +56,7 @@ perl -0pi -e "s/(const char \* gIOKernelConfigTables =\s*\n\s*\"\(\")/\$1\n    \
 sed -n '36,52p' iokit/KernelConfigTables.cpp; grep -n Giza iokit/conf/files
 # start the plug-ins as soon as IOKit's allocator is up (the real ones load as kexts about here)
 perl -0pi -e 's/(\nvoid\nStartIOKit\()/\nextern "C" void giza_kec_init(void);\n$1/; s/(\n\tIOLibInit\(\);\n)/$1\tgiza_kec_init();\n/' iokit/Kernel/IOStartIOKit.cpp
-perl -0pi -e 's/(extern "C" void giza_kec_init\(void\);\n)/$1extern "C" void giza_wait_platform(void);\n/; s/(\n\t\trootNub->registerService\(\);\n)/$1\t\tgiza_wait_platform();\n/' iokit/Kernel/IOStartIOKit.cpp
+perl -0pi -e 's/(\nbsd_init\(void\)\n\{\n)/$1\textern void giza_wait_platform(void);\n\tgiza_wait_platform();\n/' bsd/kern/bsd_init.c; grep -n giza_wait bsd/kern/bsd_init.c
 # mockfs truncates the memory device's page number to 32 bits, which breaks on arm64 kernel addresses
 perl -pi -e 's/uint32_t(\s+mi_base;)/uint64_t$1/' bsd/sys/disk.h
 perl -pi -e 's/uint32_t(\s+mockfs_memdev_base;)/uint64_t$1/' bsd/miscfs/mockfs/mockfs.h
