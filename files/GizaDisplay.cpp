@@ -298,6 +298,8 @@ GizaDisplayClient::externalMethod(uint32_t sel, IOExternalMethodArguments *a, IO
 	case 0x48: { if (ni < 4) { return kIOReturnBadArgument; } uint32_t k = (uint32_t)in[2]; if (k > 7) { return kIOReturnBadArgument; }
 		IOLockLock(fb->lk); if (in[0] && port[k]) { setAsyncReference64(ref[k], port[k], in[0], in[1]); on[k] = true; fb->watchers->setObject(this); if (k == 0 && !fb->running) { fb->running = true; fb->due = mach_absolute_time(); fb->arm(); } } else { on[k] = false; } IOLockUnlock(fb->lk); return kIOReturnSuccess; }
 	case 6: case 0xa: case 0xb: case 0xc: case 0xd: case 0x10: case 0x11: case 0x13: case 0x14: case 0x16: case 0x1e: case 0x1f: case 0x21: case 0x22: case 0x23: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x37: case 0x39: case 0x45: case 0x49: case 0x4d: case 0x50: return kIOReturnSuccess;
+	case 0xf: for (uint32_t i = 0; i < a->scalarOutputCount; i++) { out[i] = 0; } return kIOReturnSuccess;   /* colour remap: off */
+	case 0x4a: return kIOReturnUnsupported;   /* optional frame details */
 	default: IOLog("giza display: call %#x not supported (%d in, %d out)\n", sel, ni, a->scalarOutputCount); return kIOReturnUnsupported;
 	}
 }

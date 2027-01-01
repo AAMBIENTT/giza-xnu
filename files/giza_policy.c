@@ -74,10 +74,46 @@ static struct mac_policy_conf giza_conf = {
 };
 static mac_policy_handle_t giza_handle;
 
+/*
+ * Programs (launchd above all) ask "would the sandbox stop process P doing X?". This kernel has no sandbox, so no process is
+ * ever sandboxed and the true answer is "no". Only the ordinary sandbox_check questions are answered; everything else
+ * (extensions, containers, protected system files) is reported as not supported.
+ */
+struct sandbox_query { user_addr_t result; uint64_t pid, pidversion, op, arg, flags, rest[5]; };
+static int
+giza_sandbox_syscall(struct proc *p, int call, user_addr_t arg)
+{
+	static const unsigned char known[] = { 0, 0x06, 0x07, 0x13, 0x19, 0x1b, 0x1c, 0x21, 0x22, 0x23, 0x32, 0x41, 0xf0, 0xf1 };
+	static int said;
+	struct sandbox_query q;
+	uint64_t no = 0;
+	unsigned int i;
+	int error;
+
+	if (call == 2) {
+		if ((error = copyin(arg, &q, __offsetof(struct sandbox_query, rest)))) { return error; }
+		for (i = 0; i < sizeof(known); i++) {
+			if (q.op == known[i]) { return copyout(&no, q.result, sizeof(no)); }
+		}
+		if (said < 24) { said++; printf("giza: sandbox question %d from pid %d not answered\n", (int)q.op, proc_pid(p)); }
+	} else if (said < 24) { said++; printf("giza: sandbox call %d from pid %d not supported\n", call, proc_pid(p)); }
+	return ENOSYS;
+}
+static struct mac_policy_ops giza_sb_ops = { .mpo_policy_syscall = giza_sandbox_syscall };
+static struct mac_policy_conf giza_sb_conf = {
+	.mpc_name = "Sandbox",
+	.mpc_fullname = "giza policy: no sandbox on this kernel",
+	.mpc_ops = &giza_sb_ops,
+	.mpc_loadtime_flags = MPC_LOADTIME_FLAG_UNLOADOK,
+};
+static mac_policy_handle_t giza_sb_handle;
+
 void giza_policy_start(void);
 void
 giza_policy_start(void)
 {
 	int r = mac_policy_register(&giza_conf, &giza_handle, NULL);
 	if (r) { printf("giza: dyld policy responder failed (%d)\n", r); }
+	r = mac_policy_register(&giza_sb_conf, &giza_sb_handle, NULL);
+	if (r) { printf("giza: sandbox responder failed (%d)\n", r); }
 }
