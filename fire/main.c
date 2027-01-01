@@ -217,7 +217,14 @@ if(unlz4(src,Z_LEN,LOAD,BLOB_LEN)) die("\nunpack failed");
     BOX(B_FB)=fb; BOX(B_PITCH)=pitch; BOX(B_MAGIC)=GBOX_MAGIC; cache_range(GBOX,256);
 #ifdef CARDROOT
     s_("microSD card... "); int ce=card_up(); if(ce){ dec(ce); die("\ncard did not start. Is it in the slot?"); }
-    ce=fat_find("IPADOS.IMG",&file,fbuf); if(ce==1) die("\ncard must be formatted FAT32 or exFAT"); if(ce==2) die("\nIPADOS.IMG is not on the card"); if(ce){ dec(ce); die("\ncould not read IPADOS.IMG"); }
+    ce=fat_find("IPADOS.IMG",&file,fbuf);
+#ifndef EMU
+    if(ce){ s_("trying slow speed... "); sd_clock(0,0); ce=fat_find("IPADOS.IMG",&file,fbuf); }
+#endif
+    if(ce){ int k=ce; u8*q=(u8*)fbuf; s_("\ncard MB "); dec(sd.blocks/2048); s_(" last error "); dec(sd.lasterr); s_(" retries "); dec(sd.retries); ch('\n');
+        for(u32 sec=0;sec<2;sec++){ k=fs_rd(sec,1,fbuf); s_("sector "); dec(sec); s_(" code "); dec(k); s_(" starts "); for(int i=0;i<4;i++){ hex(fbuf[i]); ch(' '); } s_("\n  mark "); hex(fbuf[127]>>16); ch('\n'); if(!sec) for(int i=0;i<4;i++){ s_("  part "); hex(q[450+16*i]); s_(" at "); dec(f_32(q+454+16*i)); s_(" size "); dec(f_32(q+458+16*i)); ch('\n'); } }
+        u32 c0=0; fs_rd(0,1,fbuf); for(int i=0;i<4&&!c0;i++) c0=f_32(q+454+16*i); if(c0&&c0<sd.blocks&&!fs_rd(c0,1,fbuf)){ s_("first part "); for(int i=0;i<4;i++){ hex(fbuf[i]); ch(' '); } ch('\n'); } }
+    if(ce==1) die("\nno FAT32 or exFAT found. Please send a photo of this"); if(ce==2) die("\nIPADOS.IMG is not on the card"); if(ce){ dec(ce); die("\ncould not read IPADOS.IMG"); }
     if(fs_rd(file.x[0].lba+2,1,fbuf)||((fbuf[0]&0xffff)!=0x2b48&&(fbuf[0]&0xffff)!=0x5848)) die("\nIPADOS.IMG is damaged, copy it again");
     dec(file.bytes>>20); s_(" MB iPadOS disk found\n");
 #ifdef EMU
