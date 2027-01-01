@@ -27,10 +27,10 @@ def node(props,kids=()):
   return b+b''.join(kids)
 import random; random.seed(1)
 cpu=node([('name',S('cpu0')),('device_type',S('cpu')),('state',S('running')),('reg',U(0)),('cpu-id',U(0)),('cluster-id',U(0)),
- ('timebase-frequency',U(cfg['tb'])),('clock-frequency',Q(1200000000)),('bus-frequency',Q(100000000)),('memory-frequency',Q(400000000)),('peripheral-frequency',Q(100000000)),('fixed-frequency',Q(24000000))])
+ ('timebase-frequency',Q(cfg['tb'])),('clock-frequency',Q(1200000000)),('bus-frequency',Q(100000000)),('memory-frequency',Q(400000000)),('peripheral-frequency',Q(100000000)),('fixed-frequency',Q(24000000))])
 dtva=al(top,0x4000); 
 def dt(mm): return node([('name',S('device-tree')),('compatible',S('bcm2837')),('model',S('giza')),('target-type',S('giza')),('#address-cells',U(2)),('#size-cells',U(2))],[
- node([('name',S('chosen')),('debug-enabled',U(1)),('firmware-version',S('giza-loader')),('random-seed',bytes(random.Random(7).randrange(256) for _ in range(64))),('unique-chip-id',Q(1)),('dram-vendor-id',U(1)),('embedded-panic-log-size',U(0x4000))]+([('giza-trust',open('../trust.bin','rb').read())] if os.path.exists('../trust.bin') else []),
+ node([('name',S('chosen')),('debug-enabled',U(1)),('firmware-version',S('giza-loader')),('random-seed',bytes(random.Random(7).randrange(256) for _ in range(64))),('chip-id',U(0x7001)),('board-id',U(0)),('unique-chip-id',Q(1)),('dram-vendor-id',U(1)),('embedded-panic-log-size',U(0x4000))]+([('giza-trust',open('../trust.bin','rb').read())] if os.path.exists('../trust.bin') else []),
    [node([('name',S('memory-map'))]+mm)]),
  node([('name',S('defaults'))]),
  node([('name',S('cpus'))],[cpu]),
