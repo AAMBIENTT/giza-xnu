@@ -37,7 +37,7 @@ def dt(mm): return node([('name',S('device-tree')),('compatible',S('bcm2837')),(
  node([('name',S('arm-io')),('device_type',S('bcm2837-io')),('#address-cells',U(2)),('#size-cells',U(2)),('ranges',Q(0,cfg['io'],cfg['iosz'])),('chip-revision',U(0))]),
 ])
 p=lambda va:va-V+P
-rd=open('../root.hfs','rb').read(); dtb=dt([('RAMDisk',Q(0,0))])
+rd=open(os.environ.get('RAMD','../root.hfs'),'rb').read(); dtb=dt([('RAMDisk',Q(0,0))])
 rdva=al(dtva+len(dtb),0x4000); dtb=dt([('RAMDisk',Q(p(rdva),al(len(rd),0x4000)))])
 bava=al(rdva+len(rd),0x4000); end=bava+0x4000
 video=Q(cfg['fb'],0,3200,800,int(os.environ.get('CH','400')),32)   # Apple's console gets the top 400 lines, the menu the rest

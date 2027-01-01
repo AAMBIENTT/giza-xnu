@@ -1,0 +1,1 @@
+cd /home/claude/giza; rm -f app.hfs; truncate -s 2M app.hfs; mkfs.hfsplus -s -v app app.hfs >/dev/null; lhb/hfs/hfsplus app.hfs add cg/home /giza-home >/dev/null; lhb/hfs/hfsplus app.hfs chmod 755 /giza-home >/dev/null; fsck.hfsplus -fn app.hfs 2>&1 | tail -1

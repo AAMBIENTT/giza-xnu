@@ -69,12 +69,12 @@ void do_brk(void);
 static void gt_us(u32 n){ u64 t=now(),w=(HZ/1000000)*n; while(now()-t<w); }
 #include "giza_gt9.h"
 #define BOX(i) R(GBOX+4*(i))
-/* ---- power chip: reads, plus exactly four writable registers (the two touch supplies) ---- */
+/* ---- power chip: reads, plus only the enable/level bits of the touch and card supplies ---- */
 #define PWRAP 0x1000d000UL
 static int pm_idle(void){ for(u32 i=0;i<2000;i++){ u32 v=R(PWRAP+0xa4); u32 f=(v>>16)&7; if(f==6) R(PWRAP+0xa8)=1; else if(f==0&&((v>>21)&1)) return 0; gt_us(1);} return 1; }
 static int pm_rd(u32 a,u32*o){ if(pm_idle()) return 1; R(PWRAP+0xa0)=(a>>1)<<16;
     for(u32 i=0;i<2000;i++){ u32 v=R(PWRAP+0xa4); if(((v>>16)&7)==6){ *o=v&0xffff; R(PWRAP+0xa8)=1; return 0; } gt_us(1);} return 2; }
-static int pm_set(u32 a,u32 mask,u32 val){ u32 v,c; if(a!=0x50c&&a!=0x532&&a!=0x536&&a!=0x538) return 9;
+static int pm_set(u32 a,u32 mask,u32 val){ u32 v,c; if(a!=0x50c&&a!=0x532&&a!=0x536&&a!=0x538&&!(a==0x504&&mask==0x1000)&&!(a==0x506&&mask==0x4000)&&!(a==0x52a&&mask==0x10)&&!(a==0x52c&&mask==0x80)) return 9;
     if(pm_rd(a,&v)) return 1; v=(v&~mask)|val; if(pm_idle()) return 2; R(PWRAP+0xa0)=(1u<<31)|((a>>1)<<16)|v; if(pm_rd(a,&c)) return 3; return (c&mask)==val?0:4; }
 static int touch_up(void){ u32 v=0; u8 c[6];
     if(pm_rd(0x100,&v)||(v&0xff)!=0x23) return 1;
@@ -83,6 +83,27 @@ static int touch_up(void){ u32 v=0; u8 c[6];
     wait_ms(30); p_in(GP_SDA);p_in(GP_SCL);p_mode0(GP_SDA);p_mode0(GP_SCL); wait_ms(20);
     p_low(35); wait_ms(2); p_high(46); wait_ms(6); p_low(35); wait_ms(50); p_in(35); wait_ms(60);
     if(gt_rd(0x8047,c,6)) return 3; BOX(B_MAXX)=c[1]|(c[2]<<8); BOX(B_MAXY)=c[3]|(c[4]<<8); return 0; }
+/* ---- microSD card, read only ---- */
+static void sd_us(u32 n){ gt_us(n); }
+#define SM(o) R(0x11240000UL+(o))
+#include "giza_sd.h"
+static struct giza_sd sd;
+#ifdef EMU
+static int fs_rd(u32 l,u32 n,u32*b){ for(u32 i=0;i<n*128;i++) b[i]=R(0xA0000000UL+(u64)l*512+4*i); return 0; }
+static int card_up(void){ return 0; }
+#else
+static int fs_rd(u32 l,u32 n,u32*b){ return sd_read(&sd,l,n,b); }
+static int card_up(void){ u64 P=0x10005000UL;
+    int e=pm_set(0x506,0x4000,0); if(!e) e=pm_set(0x504,0x1000,0); wait_ms(100);
+    if(!e) e=pm_set(0x52c,0x80,0x80); if(!e) e=pm_set(0x52a,0x10,0x10); if(!e) e=pm_set(0x506,0x4000,0x4000); if(!e) e=pm_set(0x504,0x1000,0x1000); if(e) return 10+e; wait_ms(50);
+    R(0x10000070)=R(0x10000070)&~((7u<<8)|(1u<<15)); R(0x10000004)=1u<<13; R(0x1000108c)=1u<<4; gt_us(100);
+    for(u32 p=121;p<=126;p++){ u64 a=P+0x600+((p/5)<<4); u32 sh=3*(p%5); R(a)=(R(a)&~(7u<<sh))|(1u<<sh); }
+    R(P+0xc84)=1u<<4; R(P+0xc74)=1u<<4; R(P+0xc94)=1u<<4; R(P+0xc88)=(1u<<8)|(1u<<9); R(P+0xc84)=1u<<10;
+    R(P+0xca8)=0x3333u; R(P+0xca4)=0x4444u; R(P+0xc74)=(1u<<8)|(1u<<9); R(P+0xc78)=1u<<10; wait_ms(5);
+    e=sd_start(&sd); if(!e) e=sd_clock(1,0); return e; }
+#endif
+#include "giza_fat.h"
+static struct giza_file file; static u32 fbuf[1024] __attribute__((aligned(16)));
 #include "layout.h"   /* LOAD ENTRY BOOTARGS BLOB_LEN BLOB_SUM KMEM_LO KMEM_HI VIDEO_OFF */
 #ifndef GICD
 #define GICD 0x10221000UL
@@ -186,18 +207,29 @@ if(unlz4(src,Z_LEN,LOAD,BLOB_LEN)) die("\nunpack failed");
     sum=0; for(u64 i=0;i<BLOB_LEN;i+=4) sum+=R(LOAD+i); if(sum!=BLOB_SUM) die("\nunpacked data is wrong");
     volatile u64*v=(volatile u64*)(BOOTARGS+VIDEO_OFF); v[0]=fb; v[2]=pitch;
     cache_range(LOAD,BLOB_LEN); __asm__ volatile("ic iallu; dsb sy; isb"); s_("ok\n");
-    for(u32 i=0;i<64;i++) BOX(i)=0;
-    s_("touch screen... "); u32 te=touch_up();
+    for(u32 i=0;i<256;i++) BOX(i)=0;
+    u32 te=touch_up();
 #ifdef EMU
     BOX(B_MODE)=2; BOX(B_MAXX)=W; BOX(B_MAXY)=H;
 #else
     BOX(B_MODE)=te?0:1;
 #endif
-#ifdef DISKPG
-    BOX(B_DISK)=0xA0000000UL>>12; BOX(B_DISKPG)=DISKPG;   /* emulator: disk image preloaded in memory */
-#endif
     BOX(B_FB)=fb; BOX(B_PITCH)=pitch; BOX(B_MAGIC)=GBOX_MAGIC; cache_range(GBOX,256);
-    if(te){ s_("not available, step "); dec(te); ch('\n'); } else s_("ok\n");
+#ifdef CARDROOT
+    s_("microSD card... "); int ce=card_up(); if(ce){ dec(ce); die("\ncard did not start. Is it in the slot?"); }
+    ce=fat_find("IPADOS.IMG",&file,fbuf); if(ce==1) die("\ncard must be formatted FAT32 or exFAT"); if(ce==2) die("\nIPADOS.IMG is not on the card"); if(ce){ dec(ce); die("\ncould not read IPADOS.IMG"); }
+    if(fs_rd(file.x[0].lba+2,1,fbuf)||((fbuf[0]&0xffff)!=0x2b48&&(fbuf[0]&0xffff)!=0x5848)) die("\nIPADOS.IMG is damaged, copy it again");
+    dec(file.bytes>>20); s_(" MB iPadOS disk found\n");
+#ifdef EMU
+    BOX(B_CARD)=2;
+#else
+    BOX(B_CARD)=1;
+#endif
+    BOX(B_CARD+1)=sd.hc; BOX(B_CARD+2)=sd.blocks; BOX(B_CARD+3)=sd.rca; BOX(B_CARD+4)=(u32)file.bytes; BOX(B_CARD+5)=(u32)(file.bytes>>32); BOX(B_CARD+6)=file.next;
+    for(u32 i=0;i<file.next;i++){ BOX(B_CARD+8+2*i)=file.x[i].lba; BOX(B_CARD+9+2*i)=file.x[i].n; }
+    cache_range(GBOX,1024);
+#endif
+    if(te){ s_("touch: not available, step "); dec(te); ch('\n'); } else s_("touch screen... ok\n");
     fg=0xff00ff00; s_("\nstarting Apple's kernel...\n"); fg=0xffffffff; wait_ms(3000);
     if(el!=2) drop_plain(ENTRY,BOOTARGS);
     WR(vbar_el2,hyp_vectors); WR(hcr_el2,HCR_BASE);

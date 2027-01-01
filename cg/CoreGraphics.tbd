@@ -6,5 +6,5 @@ current-version: 1
 compatibility-version: 1
 exports:
   - archs: [ arm64 ]
-    symbols: [ _CGBitmapContextCreate, _CGColorCreate, _CGColorSpaceCreateDeviceRGB, _CGContextAddPath, _CGContextClip, _CGContextDrawLinearGradient, _CGContextFillEllipseInRect, _CGContextFillPath, _CGContextFillRect, _CGContextRestoreGState, _CGContextSaveGState, _CGContextSetLineWidth, _CGContextSetRGBFillColor, _CGContextSetRGBStrokeColor, _CGContextSetShadowWithColor, _CGContextSetTextPosition, _CGContextStrokePath, _CGGradientCreateWithColorComponents, _CGPathCreateWithRoundedRect ]
+    symbols: [ _CGBitmapContextCreate, _CGColorCreate, _CGColorSpaceCreateDeviceRGB, _CGContextAddLineToPoint, _CGContextAddPath, _CGContextClip, _CGContextDrawLinearGradient, _CGContextFillEllipseInRect, _CGContextFillPath, _CGContextFillRect, _CGContextMoveToPoint, _CGContextRestoreGState, _CGContextSaveGState, _CGContextSetLineCap, _CGContextSetLineWidth, _CGContextSetRGBFillColor, _CGContextSetRGBStrokeColor, _CGContextSetShadowWithColor, _CGContextSetTextPosition, _CGContextStrokePath, _CGGradientCreateWithColorComponents, _CGPathCreateWithRoundedRect ]
 ...

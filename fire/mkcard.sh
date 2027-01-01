@@ -1,0 +1,1 @@
+cd /home/claude/giza; rm -f sys/card.img; truncate -s 1940M sys/card.img; mkfs.exfat sys/card.img >/dev/null; L=$(losetup -f --show sys/card.img); mount.exfat-fuse $L sys/em >/dev/null; cp sd/GIZATEST.BIN sys/em/; cp sys/big.hfs sys/em/ipados.img; umount sys/em; losetup -d $L; ./sd/fst sys/card.img IPADOS.IMG sys/big.hfs

@@ -6,5 +6,5 @@ current-version: 1
 compatibility-version: 1
 exports:
   - archs: [ arm64 ]
-    symbols: [ _CTFontCopyPostScriptName, _CTFontCreateUIFontForLanguage, _CTFontCreateWithFontDescriptor, _CTFontManagerCreateFontDescriptorsFromURL, _CTLineCreateWithAttributedString, _CTLineDraw, _CTLineGetTypographicBounds, _kCTFontAttributeName, _kCTForegroundColorAttributeName ]
+    symbols: [ _CTFontCreateWithFontDescriptor, _CTFontManagerCreateFontDescriptorsFromURL, _CTLineCreateWithAttributedString, _CTLineDraw, _CTLineGetTypographicBounds, _kCTFontAttributeName, _kCTForegroundColorAttributeName ]
 ...
