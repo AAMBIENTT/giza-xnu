@@ -56,6 +56,7 @@ giza_check_signature(__unused struct vnode *vp, __unused struct label *l, __unus
 	unsigned int lo = 0, hi = trusted;
 	const unsigned char *h = csblob_get_cdhash(b);
 	*cs_flags &= ~CS_PLATFORM_BINARY;
+	*cs_flags |= CS_SIGNED;         /* it has a signature; says nothing about whose */
 	while (lo < hi) {
 		unsigned int m = (lo + hi) / 2;
 		int c = memcmp(h, trust + m * CS_CDHASH_LEN, CS_CDHASH_LEN);
