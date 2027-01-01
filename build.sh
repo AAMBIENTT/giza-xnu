@@ -12,6 +12,7 @@ get AvailabilityVersions 45.11 || exit 1
 get libplatform 220.100.1 || exit 1
 get libdispatch 1173.100.2 || exit 1
 get libpthread 416.100.3 || exit 1
+get hfs 522.100.5 || exit 1
 
 # Apple's extra headers go into the runner's own SDK (this Mac is thrown away after the run)
 SDK=$(cd "$(xcrun -sdk macosx --show-sdk-path)" && pwd -P)
@@ -63,6 +64,10 @@ perl -pi -e 's/uint32_t(\s+mockfs_memdev_base;)/uint64_t$1/' bsd/miscfs/mockfs/m
 grep -n 'mi_base;' bsd/sys/disk.h; grep -n 'memdev_base;' bsd/miscfs/mockfs/mockfs.h
 # no filesystem kexts exist here, so don't hold the boot 30 s for them
 perl -pi -e 's/(waitForMatchingService\(matching, )30ULL/${1}1ULL/' iokit/bsddev/IOKitBSDInit.cpp; grep -n 'waitForMatchingService(matching' iokit/bsddev/IOKitBSDInit.cpp
+# register HFS+ just before the kernel looks for its root
+perl -0pi -e 's/(\n\tif \(mountAttempts\+\+\) \{)/\n\t{ extern int giza_hfs_start(void); giza_hfs_start(); }\n$1/' iokit/bsddev/IOKitBSDInit.cpp; grep -n giza_hfs iokit/bsddev/IOKitBSDInit.cpp
+# mockfs accepts any device and is tried first, so only use it when booted with mockfs=1
+perl -0pi -e 's/(\nmockfs_mountroot\(mount_t mp, vnode_t rvp, __unused vfs_context_t ctx\)\n\{\n)/$1\textern boolean_t PE_parse_boot_argn(const char *, void *, int);\n\tint giza_mock = 0;\n\tif (!PE_parse_boot_argn("mockfs", &giza_mock, sizeof(giza_mock)) || !giza_mock) { return EINVAL; }\n/' bsd/miscfs/mockfs/mockfs_vfsops.c; grep -n giza_mock bsd/miscfs/mockfs/mockfs_vfsops.c
 # let the kernel boot a single executable from a memory device
 sed -i '' 's/FILESYS_BASE fdesc \]/FILESYS_BASE fdesc mockfs ]/' config/MASTER.arm64.bcm2837; grep -n mockfs config/MASTER.arm64.bcm2837
 grep -n 'giza_' iokit/Kernel/IOStartIOKit.cpp
@@ -109,6 +114,15 @@ plugins() {
       -I "$W/libpthread" -I "$W/libpthread/pthread" -I "$W/libpthread/private" -idirafter "$E/bsd" -idirafter "$E/osfmk" -idirafter "$E/libkern" -idirafter "$W/xnu/bsd" -idirafter "$W/xnu/osfmk" -c "$W/libpthread/kern/$f.c" -o "$W/pt_$f.o" || return 1
     o+=("$W/pt_$f.o")
   done
+  # Apple's open source HFS+
+  mkdir -p "$W/hfsobj"
+  for f in "$W"/hfs/core/*.c "$W"/hfs/hfs_encodings/*.c "$ROOT/files/giza_hfs.c"; do
+    "${C[@]}" -Wno-error=implicit-function-declaration -Wno-error=incompatible-function-pointer-types -include "$ROOT/files/giza-hfs-config.h" \
+      -I "$ROOT/files/hinc" -I "$W/hfs/core" -I "$W/hfs/hfs_encodings" -I "$W/hfs/fs" -I "$K/PrivateHeaders" -I "$K/Headers" -I "$S/PrivateHeaders" -I "$S/Headers" \
+      -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -idirafter "$E/bsd" -idirafter "$E/osfmk" -idirafter "$E/libkern" -idirafter "$W/xnu/bsd" -idirafter "$W/xnu/osfmk" \
+      -c "$f" -o "$W/hfsobj/$(basename "$f" .c).o" || return 1
+  done
+  o+=("$W"/hfsobj/*.o)
   sudo xcrun libtool -static -o "$SDK/usr/local/lib/kernel/libfirehose_kernel.a" "$W/firehose.o" "${o[@]}"
 }
 tar czf "$OUT/hdrs.tgz" -C "$W" obj/EXPORT_HDRS dst/System/Library/Frameworks tc
