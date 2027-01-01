@@ -11,6 +11,8 @@ add $R/private/etc/master.passwd /private/etc/master.passwd 600; add $R/private/
 add $R/System/Library/CoreServices/SystemVersion.plist /System/Library/CoreServices/SystemVersion.plist 644
 ( cd $M; find System/Library/Fonts/Core System/Library/Fonts/CoreUI System/Library/Fonts/CoreAddition System/Library/Fonts/AppFonts System/Library/Frameworks/CoreText.framework System/Library/Frameworks/CoreGraphics.framework System/Library/Frameworks/CoreFoundation.framework System/Library/PrivateFrameworks/FontServices.framework -type f ) > /tmp/bf 2>/dev/null || true
 while read -r f; do add "$M/$f" "/$f" 644; done < /tmp/bf
+for s in $SERVICES; do add $M/System/Library/LaunchDaemons/$s.plist /System/Library/LaunchDaemons/$s.plist 644; b=$(python3 -c "import plistlib,sys;p=plistlib.load(open(sys.argv[1],'rb'));print((p.get('ProgramArguments') or [p['Program']])[0])" $M/System/Library/LaunchDaemons/$s.plist); grep -qxF "$b" /tmp/badd 2>/dev/null || add "$M$b" "$b"; done
+for x in $EXTRA; do ( cd $M; find $x -type f ) | while read -r f; do add "$M/$f" "/$f" 644; done; done
 add /tmp/hello.txt /hello.txt 644; add cg/start /sbin/giza-start; add cg/home /sbin/giza-home; add $R/System/Library/Filesystems/hfs.fs/Contents/Resources/mount_hfs /System/Library/Filesystems/hfs.fs/Contents/Resources/mount_hfs
 for j in $JOBS; do add jobs-big/$j.plist /System/Library/LaunchDaemons/$j.plist 644; done
 $T $O chmod 755 /System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64 > /dev/null

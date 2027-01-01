@@ -1,0 +1,10 @@
+import ocr
+log=[]; t0=time.time(); last=None
+while time.time()-t0<95:
+    try: shot('o.png'); sc=ocr.read('o.png')[:75]
+    except Exception as e: continue
+    while sc and not sc[-1].strip('~ '): sc.pop()
+    if sc and '~' in sc[-1]: sc[-1]=sc[-1].replace('~','')
+    if sc!=last: log=ocr.merge(log,sc); last=sc
+    time.sleep(.15)
+shot("m0.png"); open('log.txt','w').write('\n'.join(log))
