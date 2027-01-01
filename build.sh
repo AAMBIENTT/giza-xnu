@@ -21,7 +21,11 @@ sudo mkdir -p "$SDK/usr/local/include"
 sudo ditto "$W/libplatform/private" "$SDK/usr/local/include"
 
 sudo mkdir -p "$SDK/usr/local/include/kernel/os"
-sudo cp "$W"/libdispatch/os/firehose_*private.h "$SDK/usr/local/include/kernel/os/"
+# same switches libdispatch's own project uses when it installs these for the kernel
+for h in "$W"/libdispatch/os/firehose_*private.h; do
+  xcrun unifdef -DKERNEL=1 -DOS_FIREHOSE_SPI=1 -DOS_VOUCHER_ACTIVITY_SPI_TYPES=1 -UOS_VOUCHER_ACTIVITY_SPI "$h" > "$W/h.tmp"
+  sudo cp "$W/h.tmp" "$SDK/usr/local/include/kernel/os/$(basename "$h")"
+done
 mkdir -p "$W/tc" && cp "$SDK/usr/include/TargetConditionals.h" "$W/tc/"
 
 shopt -s nullglob
@@ -72,7 +76,7 @@ step kernel make -k "${X[@]}" all; r=$?
 grep -hE '(error|fatal error):' "$OUT"/*.log | sort | uniq -c | sort -rn | head -80 > "$OUT/errors.txt"
 find "$W/obj" -name 'kernel.development.bcm2837*' -type f -size -200M -exec cp {} "$OUT/" \;
 echo "--- failed targets"; grep -hE '\*\*\* \[' "$OUT"/*.log | sort | uniq -c | head -40
-echo "--- assym"; f=$(find "$W/obj" -name assym.s | head -1); wc -l "$f"; head -5 "$f"; grep -E 'SS_FLAVOR|SS64_X0|CPU_ISTACKPTR' "$f"
+echo "--- kernel tail"; tail -40 "$OUT/kernel.log" | cut -c1-400; ls -lR "$W/obj" | grep -E "kernel\.dev|mach_kernel|\.a$" | head; echo "--- assym"; f=$(find "$W/obj" -name assym.s | head -1); wc -l "$f"; head -5 "$f"; grep -E 'SS_FLAVOR|SS64_X0|CPU_ISTACKPTR' "$f"
 g=$(find "$W/obj" -name genassym.o | head -1); grep -nE -A4 'SS_FLAVOR|CPU_ISTACKPTR' "$g" | head -20
 echo "--- firehose"; grep -A3 error: "$OUT/firehose.log" | head -20
 echo "--- real faults"; grep -hE '(error|fatal error|Undefined symbols|ld:|dyld)' "$OUT/kernel.log" | grep -vE 'instantiation|ferror|Wno-error|^ *[0-9]+ \||DEFINITION__|warning:' | grep -E 'error:|Undefined|ld:|dyld' | sed 's#/Users/runner/work/giza-xnu/giza-xnu/work/##g' | awk '!s[$0]++' | head -90
