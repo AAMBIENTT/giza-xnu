@@ -118,7 +118,7 @@ class GizaSurfaceClient : public IOUserClient
 {
 	OSDeclareDefaultStructors(GizaSurfaceClient);
 	struct Ent { GizaSurface *s; IOMemoryMap *m, *pg; uint32_t refs; Ent *next; } *list; IOLock *lk; task_t owner;
-	IOReturn give(GizaSurface *s, IOExternalMethodArguments *a);
+	IOReturn give(GizaSurface *s, IOExternalMethodArguments *a, bool byport = false);
 	void drop(Ent *e) { OSSafeReleaseNULL(e->m); OSSafeReleaseNULL(e->pg); OSSafeReleaseNULL(e->s); IOFree(e, sizeof(Ent)); }
 	Ent * get(uint32_t id) { for (Ent *e = list; e; e = e->next) { if (e->s->rec.id == id) { return e; } } return NULL; }
 	OSObject * input(IOExternalMethodArguments *a, uint32_t skip, uint32_t *id);
@@ -140,18 +140,21 @@ GizaSurfaceRoot::newUserClient(task_t t, void *sec, UInt32 type, OSDictionary *,
 }
 /* hand a surface to this program: map it in, and fill the 0xdd0-byte record. Consumes one reference to s. */
 IOReturn
-GizaSurfaceClient::give(GizaSurface *s, IOExternalMethodArguments *a)
+GizaSurfaceClient::give(GizaSurface *s, IOExternalMethodArguments *a, bool byport)
 {
 	if (!a->structureOutput || a->structureOutputSize < RECSIZE) { s->release(); return kIOReturnBadArgument; }
 	IOLockLock(lk); Ent *e = get(s->rec.id);
+	bool had = e != NULL;
 	if (e) { s->release(); } else {
 		e = (Ent *)IOMalloc(sizeof(Ent)); bzero(e, sizeof(*e)); e->s = s;
 		e->m = s->mem->createMappingInTask(owner, 0, kIOMapAnywhere); e->pg = s->page->createMappingInTask(owner, 0, kIOMapAnywhere);
 		if (!e->m || !e->pg) { IOLockUnlock(lk); drop(e); return kIOReturnNoMemory; }
 		e->next = list; list = e;
 	}
-	e->refs++; SurfRec *o = (SurfRec *)a->structureOutput; memcpy(o, &e->s->rec, RECSIZE);
+	if (!had || !byport) { e->refs++; }
+	SurfRec *o = (SurfRec *)a->structureOutput; memcpy(o, &e->s->rec, RECSIZE);
 	o->base = e->m->getVirtualAddress(); o->shared = e->pg->getVirtualAddress(); o->shared_rw = o->shared + 0x800; o->seed = e->s->sh->seed; a->structureOutputSize = RECSIZE;
+	if (had && byport) { o->base = ~0ULL; }   /* tells the library to use the copy it already has */
 	IOLockUnlock(lk); return kIOReturnSuccess;
 }
 /* {id, pad, serialized object} or just a serialized object; input may be inline or a memory descriptor */
@@ -169,9 +172,9 @@ GizaSurfaceClient::externalMethod(uint32_t sel, IOExternalMethodArguments *a, IO
 	const uint64_t *in = a->scalarInput; uint32_t ni = a->scalarInputCount; IOReturn ret = kIOReturnSuccess;
 	switch (sel) {
 	case 0: { OSObject *o = input(a, 0, NULL); OSDictionary *d = OSDynamicCast(OSDictionary, o); GizaSurface *s = d ? GizaSurface::make(d) : NULL; OSSafeReleaseNULL(o); return s ? give(s, a) : kIOReturnBadArgument; }
-	case 1: { if (!ni) { return kIOReturnBadArgument; } IOLockLock(lk); for (Ent **p = &list; *p; p = &(*p)->next) { if ((*p)->s->rec.id == (uint32_t)in[0]) { Ent *e = *p; *p = e->next; IOLockUnlock(lk); drop(e); return kIOReturnSuccess; } } IOLockUnlock(lk); return kIOReturnNotFound; }
+	case 1: { if (!ni) { return kIOReturnBadArgument; } IOLockLock(lk); for (Ent **p = &list; *p; p = &(*p)->next) { if ((*p)->s->rec.id == (uint32_t)in[0]) { Ent *e = *p; if (--e->refs) { IOLockUnlock(lk); return kIOReturnSuccess; } *p = e->next; IOLockUnlock(lk); drop(e); return kIOReturnSuccess; } } IOLockUnlock(lk); return kIOReturnNotFound; }
 	case 4: { GizaSurface *s = ni ? GizaSurface::find((uint32_t)in[0]) : NULL; return s ? give(s, a) : kIOReturnNotFound; }
-	case 0x22: { OSObject *o = NULL; if (!ni || copyObjectForPortNameInTask(owner, (mach_port_name_t)in[0], &o) != kIOReturnSuccess || !o) { return kIOReturnBadArgument; } GizaSurface *s = OSDynamicCast(GizaSurface, o); if (!s) { o->release(); return kIOReturnBadArgument; } return give(s, a); }
+	case 0x22: { OSObject *o = NULL; if (!ni || copyObjectForPortNameInTask(owner, (mach_port_name_t)in[0], &o) != kIOReturnSuccess || !o) { return kIOReturnBadArgument; } GizaSurface *s = OSDynamicCast(GizaSurface, o); if (!s) { o->release(); return kIOReturnBadArgument; } return give(s, a, true); }
 	case 0x23: { GizaSurface *s = ni ? GizaSurface::find((uint32_t)in[0]) : NULL; mach_port_name_t n = 0; if (!s) { return kIOReturnNotFound; } ret = copyPortNameForObjectInTask(owner, s, &n); if (ret != kIOReturnSuccess) { s->release(); return ret; } a->scalarOutput[0] = n; a->scalarOutputCount = 1; return ret; }
 	case 2: case 3: {
 		if (a->structureInputSize < 8) { return kIOReturnBadArgument; }

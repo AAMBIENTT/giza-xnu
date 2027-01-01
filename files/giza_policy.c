@@ -97,7 +97,7 @@ giza_sandbox_syscall(struct proc *p, int call, user_addr_t arg)
 			if (q.op == known[i]) { return copyout(&no, q.result, sizeof(no)); }
 		}
 		if (said < 24) { said++; printf("giza: sandbox question %d from pid %d not answered\n", (int)q.op, proc_pid(p)); }
-	} else if (said < 24) { said++; printf("giza: sandbox call %d from pid %d not supported\n", call, proc_pid(p)); }
+	} else if (call != 4 && said < 24) {      /* 4 = container path: nothing here lives in a container */ said++; printf("giza: sandbox call %d from pid %d not supported\n", call, proc_pid(p)); }
 	return ENOSYS;
 }
 static struct mac_policy_ops giza_sb_ops = { .mpo_policy_syscall = giza_sandbox_syscall };
