@@ -2,7 +2,7 @@ name: build-xnu
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/build.yml', 'build.sh', 'patches/**']
+    paths: ['.github/workflows/build.yml', 'build.sh', 'patches/**', 'files/**']
 permissions:
   contents: write
 jobs:
@@ -18,9 +18,10 @@ jobs:
       - name: Build
         run: bash build.sh
       - name: Publish kernel to output branch
+        if: always()
         run: |
-          mkdir pub && cp out/kernel.development.bcm2837* out/summary.txt pub/
-          cd pub && shasum -a 256 kernel.* > SHA256SUMS && ls -l
+          mkdir pub && cp out/kernel.development.bcm2837* out/summary.txt out/hdrs.tgz pub/ || true
+          cd pub && shasum -a 256 * > SHA256SUMS || true && ls -l
           printf 'Built from Apple open source XNU 6153.141.1 (APSL 2.0) by commit %s.\nSource: https://github.com/apple-oss-distributions/xnu/tree/xnu-6153.141.1 plus build.sh in this repo.\n' "$GITHUB_SHA" > README.md
           git init -q -b output && git add -A
           git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Kernel build $GITHUB_SHA"

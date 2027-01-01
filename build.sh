@@ -11,6 +11,7 @@ get xnu 6153.141.1 || exit 1
 get AvailabilityVersions 45.11 || exit 1
 get libplatform 220.100.1 || exit 1
 get libdispatch 1173.100.2 || exit 1
+get libpthread 416.100.3 || exit 1
 
 # Apple's extra headers go into the runner's own SDK (this Mac is thrown away after the run)
 SDK=$(cd "$(xcrun -sdk macosx --show-sdk-path)" && pwd -P)
@@ -53,6 +54,9 @@ cp "$ROOT/files/GizaPlatform.cpp" iokit/Kernel/GizaPlatform.cpp
 perl -pi -e 's{^(iokit/Kernel/IOPlatformExpert\.cpp\s.*)$}{$1\niokit/Kernel/GizaPlatform.cpp\t\t\t\toptional iokitcpp}' iokit/conf/files
 perl -0pi -e "s/(const char \* gIOKernelConfigTables =\s*\n\s*\"\(\")/\$1\n    \"   {\"\n    \"     'IOClass'         = GizaPlatformExpert;\"\n    \"     'IOProviderClass' = IOPlatformExpertDevice;\"\n    \"     'IONameMatch'     = bcm2837;\"\n    \"     'IOProbeScore'    = 10000:32;\"\n    \"   },\"/" iokit/KernelConfigTables.cpp
 sed -n '36,52p' iokit/KernelConfigTables.cpp; grep -n Giza iokit/conf/files
+# start the plug-ins as soon as IOKit's allocator is up (the real ones load as kexts about here)
+perl -0pi -e 's/(\nvoid\nStartIOKit\()/\nextern "C" void giza_kec_init(void);\n$1/; s/(\n\tIOLibInit\(\);\n)/$1\tgiza_kec_init();\n/' iokit/Kernel/IOStartIOKit.cpp
+grep -n 'giza_kec_init' iokit/Kernel/IOStartIOKit.cpp
 # Python 2 script ported to Python 3
 cp "$ROOT/files/makekdebugevents.py" bsd/kern/makekdebugevents.py
 for p in "$ROOT"/patches/*.patch; do patch -p1 < "$p" || exit 1; done
@@ -81,6 +85,25 @@ firehose() {
 }
 step firehose firehose
 cd "$W/xnu"
+
+# stand-ins for the closed kec kexts, plus Apple's published pthread kernel code
+plugins() {
+  local E="$W/obj/EXPORT_HDRS" K="$W/dst/System/Library/Frameworks/Kernel.framework" S="$W/dst/System/Library/Frameworks/System.framework" I=() f o=()
+  for c in osfmk bsd libkern iokit pexpert libsa security san; do I+=(-I "$E/$c" -I "$W/xnu/$c"); done
+  local C=(xcrun -sdk macosx clang -arch arm64 -mcpu=cortex-a53 -mmacosx-version-min=11.0 -mkernel -nostdinc -O2 -std=gnu11 -fno-builtin -momit-leaf-frame-pointer -fno-strict-aliasing
+    -DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DAPPLE -D__MACHO__=1 -DLP64 -DPAGE_SIZE_FIXED -Darm64 -DARM64 -D__ARM64__ -DXNU_TARGET_OS_OSX -DARM64_BOARD_CONFIG_BCM2837 -w -ferror-limit=40)
+  "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_kec.c" -o "$W/giza_kec.o" || return 1
+  o+=("$W/giza_kec.o")
+  for f in kern_init kern_support kern_synch; do
+    "${C[@]}" -DXNU_KERNEL_PRIVATE -DMACH_KERNEL_PRIVATE -DABSOLUTETIME_SCALAR_TYPE -DNEEDS_SCHED_CALL_T -D__PTHREAD_EXPOSE_INTERNALS__ \
+      -I "$K/PrivateHeaders" -I "$K/Headers" -I "$S/PrivateHeaders" -I "$S/Headers" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" \
+      -I "$W/libpthread" -I "$W/libpthread/pthread" -I "$W/libpthread/private" -c "$W/libpthread/kern/$f.c" -o "$W/pt_$f.o" || return 1
+    o+=("$W/pt_$f.o")
+  done
+  sudo xcrun libtool -static -o "$SDK/usr/local/lib/kernel/libfirehose_kernel.a" "$W/firehose.o" "${o[@]}"
+}
+tar czf "$OUT/hdrs.tgz" -C "$W" obj/EXPORT_HDRS dst/System/Library/Frameworks tc
+step plugins plugins || { grep -E 'error' "$OUT/plugins.log" | head -60; }
 
 step kernel make -k "${X[@]}" all; r=$?
 grep -hE '(error|fatal error):' "$OUT"/*.log | sort | uniq -c | sort -rn | head -80 > "$OUT/errors.txt"
