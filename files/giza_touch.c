@@ -46,7 +46,7 @@ g_read(__unused dev_t d, struct uio *uio, __unused int f)
 	int i, r = 0;
 	if (uio_resid(uio) < (user_ssize_t)sizeof(last)) { return EINVAL; }
 	box[B_BEAT]++;
-	for (i = 0; i < 6; i++) {
+	for (i = 0; i < 12; i++) {
 		if (box[B_MODE] == 1) {
 			if ((r = gt_poll(&last)) < 0) { return EIO; }
 		} else if (box[B_TN] != test_n || box[B_TXY] != test_xy) {
@@ -55,7 +55,7 @@ g_read(__unused dev_t d, struct uio *uio, __unused int f)
 			r = 1;
 		}
 		if (r) { break; }
-		IOSleep(8);
+		IOSleep(16);
 	}
 	last.fresh = (u32)r;
 	return uiomove((const char *)&last, sizeof(last), uio);
@@ -83,6 +83,7 @@ g_restart(unsigned int type)
 	for (;;) { delay(1000); }
 }
 
+extern dev_t mdevadd(int, uint64_t, unsigned int, int);
 void giza_touch_start(void);
 void
 giza_touch_start(void)
@@ -95,6 +96,7 @@ giza_touch_start(void)
 		printf("giza: no touch information from the loader\n");
 		return;
 	}
+	if (box[B_DISKPG]) { mdevadd(1, box[B_DISK], box[B_DISKPG], 1); }   /* /dev/md1: a disk image already in memory */
 	gpio = (volatile u32 *)ml_io_map(0x10005000, 0x1000);
 	screen_len = box[B_PITCH] * 1280;
 	screen = ml_io_map_wcomb(box[B_FB], screen_len);

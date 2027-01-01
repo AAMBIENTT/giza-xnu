@@ -25,5 +25,5 @@ static int gt_poll(struct giza_touch*t){ u8 st=0,q[40]; if(gt_rd(0x814e,&st,1)) 
     t->n=(u32)n; for(int i=0;i<n;i++){ t->f[i].id=q[i*8]&15; t->f[i].x=q[i*8+1]|((u32)q[i*8+2]<<8); t->f[i].y=q[i*8+3]|((u32)q[i*8+4]<<8); } return 1; }
 /* mailbox the loader leaves for the kernel (words) */
 #define GBOX 0x44514000UL
-enum { B_MAGIC, B_MODE, B_FB, B_PITCH, B_BEAT, B_MAXX, B_MAXY, B_TN=8, B_TXY=9 };
+enum { B_MAGIC, B_MODE, B_FB, B_PITCH, B_BEAT, B_MAXX, B_MAXY, B_TN=8, B_TXY=9, B_DISK=10 /* first page */, B_DISKPG=11 /* pages, 0 = none */ };
 #define GBOX_MAGIC 0x545a4947u
