@@ -8,6 +8,7 @@
 #include <IOKit/IOLib.h>
 extern "C" {
 #include <machine/machine_routines.h>
+void giza_trust_set(const void *, unsigned int);
 }
 
 class GizaPlatformExpert : public IODTPlatformExpert
@@ -59,6 +60,11 @@ GizaPlatformExpert::start(IOService * provider)
 		IOLog("giza: platform start failed\n");
 		return false;
 	}
+	/* Apple's published list of approved program hashes (from the IPSW), sorted, 20 bytes each; placed by the loader */
+	IORegistryEntry * chosen = IORegistryEntry::fromPath("/chosen", gIODTPlane);
+	OSData * trust = chosen ? OSDynamicCast(OSData, chosen->getProperty("giza-trust")) : NULL;
+	if (trust) { trust->retain(); giza_trust_set(trust->getBytesNoCopy(), trust->getLength()); }
+	OSSafeReleaseNULL(chosen);
 	registerService();
 	IOLog("giza: platform ready\n");
 	gGizaReady = true;

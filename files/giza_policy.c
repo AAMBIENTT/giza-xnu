@@ -9,6 +9,8 @@
 #include <sys/systm.h>
 #include <sys/proc.h>
 #include <security/mac_policy.h>
+#include <sys/ubc_internal.h>
+#include <kern/cs_blobs.h>
 
 extern int printf(const char *, ...);
 
@@ -26,10 +28,44 @@ giza_policy_syscall(__unused struct proc *p, int call, user_addr_t arg)
 	return copyout(&granted, a.output_flags, sizeof(granted));
 }
 
-static struct mac_policy_ops giza_ops = { .mpo_policy_syscall = giza_policy_syscall };
+/*
+ * A program counts as Apple's own only if the hash of its signed code directory is on the trust list that ships with
+ * iPadOS. Such programs also get HARD and KILL, so the kernel kills them if any page does not match its signature.
+ * Everything else still runs, but as an ordinary (non-platform) program.
+ */
+static const unsigned char *trust;
+static unsigned int trusted;
+void giza_trust_set(const void *p, unsigned int len);
+void
+giza_trust_set(const void *p, unsigned int len)
+{
+	unsigned int i, n = len / CS_CDHASH_LEN;
+	const unsigned char *t = p;
+	for (i = 1; i < n; i++) {
+		if (memcmp(t + (i - 1) * CS_CDHASH_LEN, t + i * CS_CDHASH_LEN, CS_CDHASH_LEN) >= 0) { printf("giza: trust list is not sorted, ignored\n"); return; }
+	}
+	trust = t; trusted = n;
+	printf("giza: %d approved program hashes\n", n);
+}
+static int
+giza_check_signature(__unused struct vnode *vp, __unused struct label *l, __unused cpu_type_t cpu, struct cs_blob *b,
+    unsigned int *cs_flags, __unused unsigned int *signer, __unused int flags, __unused char **why, __unused size_t *whylen)
+{
+	unsigned int lo = 0, hi = trusted;
+	*cs_flags &= ~CS_PLATFORM_BINARY;
+	while (lo < hi) {
+		unsigned int m = (lo + hi) / 2;
+		int c = memcmp(b->csb_cdhash, trust + m * CS_CDHASH_LEN, CS_CDHASH_LEN);
+		if (!c) { *cs_flags |= CS_VALID | CS_PLATFORM_BINARY | CS_HARD | CS_KILL; return 0; }
+		if (c < 0) { hi = m; } else { lo = m + 1; }
+	}
+	return 0;
+}
+
+static struct mac_policy_ops giza_ops = { .mpo_policy_syscall = giza_policy_syscall, .mpo_vnode_check_signature = giza_check_signature };
 static struct mac_policy_conf giza_conf = {
 	.mpc_name = "AMFI",
-	.mpc_fullname = "giza dyld policy responder (strictest answer, no enforcement)",
+	.mpc_fullname = "giza policy: dyld answers, Apple trust list",
 	.mpc_ops = &giza_ops,
 	.mpc_loadtime_flags = MPC_LOADTIME_FLAG_UNLOADOK,
 };
