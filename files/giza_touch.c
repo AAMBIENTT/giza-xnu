@@ -32,7 +32,8 @@ static u32 test_n, test_xy;
 static int
 g_open(__unused dev_t d, __unused int f, __unused int t, __unused struct proc *p)
 {
-	return __sync_bool_compare_and_swap(&opened, 0, 1) ? 0 : EBUSY;
+	opened++;
+	return 0;     /* the menu and the program it runs may both hold it */
 }
 static int
 g_close(__unused dev_t d, __unused int f, __unused int t, __unused struct proc *p)
@@ -96,7 +97,7 @@ giza_touch_start(void)
 		printf("giza: no touch information from the loader\n");
 		return;
 	}
-	if (box[B_DISKPG]) { mdevadd(1, box[B_DISK], box[B_DISKPG], 1); }   /* /dev/md1: a disk image already in memory */
+	if (box[B_DISKPG]) { mdevadd(0, box[B_DISK], box[B_DISKPG], 1); }   /* /dev/md0: a disk image already in memory */
 	gpio = (volatile u32 *)ml_io_map(0x10005000, 0x1000);
 	screen_len = box[B_PITCH] * 1280;
 	screen = ml_io_map_wcomb(box[B_FB], screen_len);
