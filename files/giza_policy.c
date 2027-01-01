@@ -9,7 +9,9 @@
 #include <sys/systm.h>
 #include <sys/proc.h>
 #include <security/mac_policy.h>
-#include <sys/ubc_internal.h>
+struct cs_blob;
+extern const unsigned char *csblob_get_cdhash(struct cs_blob *);
+extern int memcmp(const void *, const void *, size_t);
 #include <kern/cs_blobs.h>
 
 extern int printf(const char *, ...);
@@ -52,10 +54,11 @@ giza_check_signature(__unused struct vnode *vp, __unused struct label *l, __unus
     unsigned int *cs_flags, __unused unsigned int *signer, __unused int flags, __unused char **why, __unused size_t *whylen)
 {
 	unsigned int lo = 0, hi = trusted;
+	const unsigned char *h = csblob_get_cdhash(b);
 	*cs_flags &= ~CS_PLATFORM_BINARY;
 	while (lo < hi) {
 		unsigned int m = (lo + hi) / 2;
-		int c = memcmp(b->csb_cdhash, trust + m * CS_CDHASH_LEN, CS_CDHASH_LEN);
+		int c = memcmp(h, trust + m * CS_CDHASH_LEN, CS_CDHASH_LEN);
 		if (!c) { *cs_flags |= CS_VALID | CS_PLATFORM_BINARY | CS_HARD | CS_KILL; return 0; }
 		if (c < 0) { hi = m; } else { lo = m + 1; }
 	}
