@@ -9,10 +9,14 @@ static int fd; static void p(const char*s){ sc(4,fd,(u64)s,len(s),0,0,0); }
 static void num(i64 v){ char b[24]; int i=23; b[i]=0; int neg=v<0; if(neg)v=-v; do{b[--i]='0'+v%10;v/=10;}while(v); if(neg)b[--i]='-'; p(b+i); }
 static void show(const char*label,const char*name){ char buf[256]; u64 l=sizeof(buf)-1; for(int i=0;i<256;i++)((volatile char*)buf)[i]=0;
     i64 r=sc(274,(u64)name,len(name),(u64)buf,(u64)&l,0,0); p(label); if(r<0){p("error ");num(-r);}else p(buf); p("\n"); }
-__attribute__((section(".text.start"),noreturn)) void start(void){
+__attribute__((used,noreturn)) static void cstart(u64 sp0);
+/* The kernel hands over argc/argv at an sp that may not be 16-byte aligned; A53 faults on that. Align it first, as dyld does. */
+__attribute__((section(".text.start"),naked,noreturn)) void start(void){
+    __asm__ volatile("mov x0, sp\n and x1, x0, #0xfffffffffffffff0\n mov sp, x1\n mov x29, xzr\n mov x30, xzr\n b cstart\n"); }
+static void cstart(u64 sp0){
     fd=sc(5,(u64)"/dev/console",2,0,0,0,0); if(fd<0) fd=0;
     p("\n\n*** HELLO FROM USERSPACE ***\n"); p("This is a real Darwin program running on a Fire HD 8.\n\n");
-    p("my process id:  "); num(sc(20,0,0,0,0,0,0)); p("\n");
+    p("stack offset at launch: "); num(sp0&15); p(" (fixed to 0)\n"); p("my process id:  "); num(sc(20,0,0,0,0,0,0)); p("\n");
     show("system:         ","kern.ostype"); show("release:        ","kern.osrelease"); show("machine:        ","hw.machine"); show("model:          ","hw.model"); show("kernel:\n  ","kern.version");
     { u64 m=0,l=8; if(sc(274,(u64)"hw.memsize",10,(u64)&m,(u64)&l,0,0)>=0){ p("memory:         "); num((i64)(m>>20)); p(" MB\n"); } }
     p("\n");
