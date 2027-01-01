@@ -25,6 +25,9 @@ static volatile u32 *card;
 #include "giza_sd.h"
 #include "giza_box.h"
 
+#define GIZA_VAR_MB 96
+extern vm_map_t kernel_map;
+extern kern_return_t kmem_alloc_pageable(vm_map_t, vm_offset_t *, vm_size_t, vm_tag_t);
 static struct giza_sd sd;
 static struct { u32 lba, n; } ext[64];
 static u32 pieces, kind;
@@ -81,5 +84,9 @@ giza_card_start(volatile uint32_t *box)
 	for (i = 0; i < pieces; i++) { ext[i].lba = box[B_CARD + 8 + 2 * i]; ext[i].n = box[B_CARD + 9 + 2 * i]; }
 	kind = box[B_CARD];
 	mdevadd(0, 0x100000000ULL, (unsigned int)(total >> 12), 1);     /* address is a placeholder, never used */
+	{       /* an empty disk in pageable memory for /var: only the parts that get used take up memory */
+		vm_offset_t va = 0;
+		if (kmem_alloc_pageable(kernel_map, &va, GIZA_VAR_MB << 20, VM_KERN_MEMORY_FILE) == 0) { mdevadd(2, (uint64_t)va >> 12, GIZA_VAR_MB << 8, 0); }
+	}
 	printf("giza: iPadOS disk on the card, %lld MB in %d piece(s), read-only\n", total >> 20, pieces);
 }
