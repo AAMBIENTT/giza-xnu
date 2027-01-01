@@ -26,6 +26,8 @@ cd "$W/xnu"
 sed -i '' '/enable-trivial-auto-var-init-zero-knowing/d' makedefs/MakeInc.def
 # newer iig picks the architecture itself and rejects -arch
 sed -i '' 's/-- ${OTHER_IIG_CFLAGS}/-- $(filter-out -arch arm64,${OTHER_IIG_CFLAGS})/' iokit/DriverKit/Makefile
+# newer iig emits an extra IORPC field (DriverKit only, unused on this board)
+perl -pi -e 's/^(\s*IORPCMessageMach \* reply;)/$1\n\tIORPCMessage     * kernelContent;/' iokit/DriverKit/IORPC.h
 for p in "$ROOT"/patches/*.patch; do patch -p1 < "$p" || exit 1; done
 
 # Values Apple's internal embedded_device_map tool would normally supply
@@ -37,16 +39,27 @@ X=(SDKROOT=macosx HOST_SDKROOT=macosx SDKVERSION=11.0
 step headers make -k "${X[@]}" installhdrs
 [ -d "$W/dst" ] && sudo ditto "$W/dst" "$SDK"
 
-# Apple-internal Xcode settings this project includes; empty stand-ins are enough
-DEV=$(xcode-select -p)
-sudo mkdir -p "$DEV/Makefiles/CoreOS/Xcode" "$DEV/AppleInternal/XcodeConfig"
-sudo touch "$DEV/Makefiles/CoreOS/Xcode/BSD.xcconfig" "$DEV/AppleInternal/XcodeConfig/PlatformSupport.xcconfig"
-step firehose xcodebuild install -project "$W/libdispatch/libdispatch.xcodeproj" -target libfirehose_kernel \
-  -sdk macosx ARCHS=arm64 SRCROOT="$W/libdispatch" OBJROOT="$W/fh-obj" SYMROOT="$W/fh-sym" DSTROOT="$D"
-[ -d "$D/usr/local" ] && sudo ditto "$D/usr/local" "$SDK/usr/local"
+step exporthdrs make "${X[@]}" exporthdrs
+
+# firehose helper: one source file, compiled directly against the kernel's own headers
+firehose() {
+  local E="$W/obj/EXPORT_HDRS" I=()
+  for c in osfmk bsd libkern iokit pexpert libsa security; do I+=(-I "$E/$c" -I "$W/xnu/$c"); done
+  cd "$W/libdispatch" && xcrun -sdk macosx clang -arch arm64 -mmacosx-version-min=11.0 -mkernel -nostdinc -O2 -std=gnu11 \
+    -DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DAPPLE -D__MACHO__=1 -DLP64 -DPAGE_SIZE_FIXED -DDISPATCH_USE_DTRACE=0 -DXNU_TARGET_OS_OSX -DARM64_BOARD_CONFIG_BCM2837 \
+    -I . -I src -I src/firehose -I "$W/libplatform/private/os" -I "$W/libplatform/private" -I "$W/xnu/libkern/firehose" \
+    "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -w -c src/firehose/firehose_buffer.c -o "$W/firehose.o" &&
+  sudo mkdir -p "$SDK/usr/local/lib/kernel" &&
+  sudo xcrun libtool -static -o "$SDK/usr/local/lib/kernel/libfirehose_kernel.a" "$W/firehose.o"
+}
+step firehose firehose
+cd "$W/xnu"
 
 step kernel make -k "${X[@]}" all; r=$?
 grep -hE '(error|fatal error):' "$OUT"/*.log | sort | uniq -c | sort -rn | head -80 > "$OUT/errors.txt"
 find "$W/obj" -name 'kernel.development.bcm2837*' -type f -size -200M -exec cp {} "$OUT/" \;
+echo "--- failed targets"; grep -hE '\*\*\* \[' "$OUT"/*.log | sort | uniq -c | head -40
+echo "--- asm detail"; grep -hE -A9 'instantiation>:[0-9:]+ error' "$OUT/kernel.log" | head -150
+echo "--- iig detail"; find "$W/obj" -name IOUserClient.iig.cpp | head -1 | xargs sed -n 625,670p
 cat "$OUT/summary.txt"; echo "--- top errors"; head -80 "$OUT/errors.txt"
 exit $r
