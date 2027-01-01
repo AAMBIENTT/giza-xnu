@@ -32,6 +32,9 @@ shopt -s nullglob
 cd "$W/xnu"
 # compiler switch that newer clang no longer accepts
 sed -i '' '/enable-trivial-auto-var-init-zero-knowing/d' makedefs/MakeInc.def
+# target the real core; otherwise clang assumes an M1 and emits ARMv8.1+ atomics
+sed -i '' 's/-DARM64_BOARD_CONFIG_BCM2837$/-DARM64_BOARD_CONFIG_BCM2837 -mcpu=cortex-a53/' makedefs/MakeInc.def
+grep -n 'BCM2837 ' makedefs/MakeInc.def
 # newer iig picks the architecture itself and rejects -arch
 sed -i '' 's/-- ${OTHER_IIG_CFLAGS}/-- $(filter-out -arch arm64,${OTHER_IIG_CFLAGS})/' iokit/DriverKit/Makefile
 # newer iig emits an extra IORPC field (DriverKit only, unused on this board)
@@ -64,7 +67,7 @@ step exporthdrs make "${X[@]}" exporthdrs
 firehose() {
   local E="$W/obj/EXPORT_HDRS" I=()
   for c in osfmk bsd libkern iokit pexpert libsa security san; do I+=(-I "$E/$c" -I "$W/xnu/$c"); done
-  cd "$W/libdispatch" && xcrun -sdk macosx clang -arch arm64 -mmacosx-version-min=11.0 -mkernel -nostdinc -O2 -std=gnu11 \
+  cd "$W/libdispatch" && xcrun -sdk macosx clang -arch arm64 -mcpu=cortex-a53 -mmacosx-version-min=11.0 -mkernel -nostdinc -O2 -std=gnu11 \
     -DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DAPPLE -D__MACHO__=1 -DLP64 -DPAGE_SIZE_FIXED -DDISPATCH_USE_DTRACE=0 -DXNU_TARGET_OS_OSX -DARM64_BOARD_CONFIG_BCM2837 \
     -I . -I src -I src/firehose -I "$W/libplatform/private/os" -I "$W/libplatform/private" -I "$W/xnu/libkern/firehose" \
     "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -w -c src/firehose/firehose_buffer.c -o "$W/firehose.o" &&
@@ -76,7 +79,7 @@ cd "$W/xnu"
 
 step kernel make -k "${X[@]}" all; r=$?
 grep -hE '(error|fatal error):' "$OUT"/*.log | sort | uniq -c | sort -rn | head -80 > "$OUT/errors.txt"
-find "$W/obj" -name 'kernel.development.bcm2837*' -type f -size -200M -exec cp {} "$OUT/" \;
+cp "$W"/obj/DEVELOPMENT_ARM64_BCM2837/kernel.development.bcm2837{,.unstripped} "$OUT/"
 echo "--- failed targets"; grep -hE '\*\*\* \[' "$OUT"/*.log | sort | uniq -c | head -40
 echo "--- kernel tail"; tail -40 "$OUT/kernel.log" | cut -c1-400; ls -lR "$W/obj" | grep -E "kernel\.dev|mach_kernel|\.a$" | head; echo "--- assym"; f=$(find "$W/obj" -name assym.s | head -1); wc -l "$f"; head -5 "$f"; grep -E 'SS_FLAVOR|SS64_X0|CPU_ISTACKPTR' "$f"
 g=$(find "$W/obj" -name genassym.o | head -1); grep -nE -A4 'SS_FLAVOR|CPU_ISTACKPTR' "$g" | head -20
