@@ -27,7 +27,11 @@ sed -i '' '/enable-trivial-auto-var-init-zero-knowing/d' makedefs/MakeInc.def
 # newer iig picks the architecture itself and rejects -arch
 sed -i '' 's/-- ${OTHER_IIG_CFLAGS}/-- $(filter-out -arch arm64,${OTHER_IIG_CFLAGS})/' iokit/DriverKit/Makefile
 # newer iig emits an extra IORPC field (DriverKit only, unused on this board)
-perl -pi -e 's/^(\s*IORPCMessageMach \* reply;)/$1\n\tIORPCMessage     * kernelContent;/' iokit/DriverKit/IORPC.h
+perl -pi -e 's/^(\s*IORPCMessageMach \* reply;)/$1\n\tIORPCMessage     * kernelContent;/' iokit/DriverKit/IORPC.h iokit/IOKit/IORPC.h
+perl -pi -e 's/^(\t\$\(IIG\).*)$/$1\n\tperl -pi -e "s{::CreateWithTypeName\\(}{::Create(}; s{^\\s+typeName(\\.get\\(\\))?,\\s*\\\$\$}{\\n}" \$(patsubst %.h,%.iig.cpp,\$@)/' iokit/DriverKit/Makefile
+sed -n 41,46p iokit/DriverKit/Makefile
+# Python 2 script ported to Python 3
+cp "$ROOT/files/makekdebugevents.py" bsd/kern/makekdebugevents.py
 for p in "$ROOT"/patches/*.patch; do patch -p1 < "$p" || exit 1; done
 
 # Values Apple's internal embedded_device_map tool would normally supply
@@ -44,7 +48,7 @@ step exporthdrs make "${X[@]}" exporthdrs
 # firehose helper: one source file, compiled directly against the kernel's own headers
 firehose() {
   local E="$W/obj/EXPORT_HDRS" I=()
-  for c in osfmk bsd libkern iokit pexpert libsa security; do I+=(-I "$E/$c" -I "$W/xnu/$c"); done
+  for c in osfmk bsd libkern iokit pexpert libsa security san; do I+=(-I "$E/$c" -I "$W/xnu/$c"); done
   cd "$W/libdispatch" && xcrun -sdk macosx clang -arch arm64 -mmacosx-version-min=11.0 -mkernel -nostdinc -O2 -std=gnu11 \
     -DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DAPPLE -D__MACHO__=1 -DLP64 -DPAGE_SIZE_FIXED -DDISPATCH_USE_DTRACE=0 -DXNU_TARGET_OS_OSX -DARM64_BOARD_CONFIG_BCM2837 \
     -I . -I src -I src/firehose -I "$W/libplatform/private/os" -I "$W/libplatform/private" -I "$W/xnu/libkern/firehose" \
@@ -59,7 +63,9 @@ step kernel make -k "${X[@]}" all; r=$?
 grep -hE '(error|fatal error):' "$OUT"/*.log | sort | uniq -c | sort -rn | head -80 > "$OUT/errors.txt"
 find "$W/obj" -name 'kernel.development.bcm2837*' -type f -size -200M -exec cp {} "$OUT/" \;
 echo "--- failed targets"; grep -hE '\*\*\* \[' "$OUT"/*.log | sort | uniq -c | head -40
-echo "--- asm detail"; grep -hE -A9 'instantiation>:[0-9:]+ error' "$OUT/kernel.log" | head -150
-echo "--- iig detail"; find "$W/obj" -name IOUserClient.iig.cpp | head -1 | xargs sed -n 625,670p
-cat "$OUT/summary.txt"; echo "--- top errors"; head -80 "$OUT/errors.txt"
+echo "--- assym"; f=$(find "$W/obj" -name assym.s | head -1); wc -l "$f"; head -5 "$f"; grep -E 'SS_FLAVOR|SS64_X0|CPU_ISTACKPTR' "$f"
+g=$(find "$W/obj" -name genassym.o | head -1); grep -nE -A4 'SS_FLAVOR|CPU_ISTACKPTR' "$g" | head -20
+echo "--- firehose"; grep -A3 error: "$OUT/firehose.log" | head -20
+echo "--- real faults"; grep -hE '(error|fatal error|Undefined symbols|ld:|dyld)' "$OUT/kernel.log" | grep -vE 'instantiation|ferror|Wno-error' | grep -E 'error:|Undefined|ld:|dyld' | sed 's#/Users/runner/work/giza-xnu/giza-xnu/work/##g' | awk '!s[$0]++' | head -90
+cat "$OUT/summary.txt"; echo "--- top errors"; head -5 "$OUT/errors.txt"
 exit $r
