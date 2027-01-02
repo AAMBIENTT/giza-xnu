@@ -210,8 +210,11 @@ GizaSurfaceClient::externalMethod(uint32_t sel, IOExternalMethodArguments *a, IO
 }
 
 /* ---------------------------------------------------------------- display */
-#define DW 800
-#define DH 1280
+/* iPadOS only knows Apple's own screens, so it is told about an iPad mini screen and each frame is shrunk to fit the real panel */
+#define DW 1536
+#define DH 2048
+#define PW 800    /* the real panel */
+#define PH 1280
 class IOMobileFramebuffer : public IOService
 {
 	OSDeclareDefaultStructors(IOMobileFramebuffer);
@@ -269,10 +272,30 @@ IOMobileFramebuffer::show(uint32_t id, const uint32_t *)
 	uint32_t pitch = 0; volatile uint32_t *fbp = giza_screen_pixels(&pitch);
 	if (fbp && s->own && s->rec.bpe == 4 && s->rec.bpr >= (uint64_t)s->rec.w * 4) {
 		if (!frames++) { IOLog("giza: first frame from the window server, surface %d %dx%d %08x\n", id, s->rec.w, s->rec.h, s->rec.fmt); giza_screen_take(); }
-		const uint8_t *src = (const uint8_t *)s->own->getBytesNoCopy() + s->rec.off; uint32_t w = s->rec.w < DW ? s->rec.w : DW, h = s->rec.h < DH ? s->rec.h : DH;
-		for (uint32_t y = 0; y < h; y++) {
-			const uint64_t *p = (const uint64_t *)(const void *)(src + (uint64_t)y * s->rec.bpr); volatile uint64_t *q = (volatile uint64_t *)(volatile void *)((volatile uint8_t *)fbp + (uint64_t)y * pitch);
-			for (uint32_t x = 0; x < w / 2; x++) { uint64_t v = p[x]; q[x] = (v & 0x0000ff000000ff00ULL) | ((v >> 16) & 0x000000ff000000ffULL) | ((v & 0x000000ff000000ffULL) << 16) | 0xff000000ff000000ULL; }
+		const uint8_t *src = (const uint8_t *)s->own->getBytesNoCopy() + s->rec.off; uint32_t w = s->rec.w, h = s->rec.h;
+		if (w <= PW) {   /* fits: copy as is */
+			if (h > PH) { h = PH; }
+			for (uint32_t y = 0; y < h; y++) {
+				const uint64_t *p = (const uint64_t *)(const void *)(src + (uint64_t)y * s->rec.bpr); volatile uint64_t *q = (volatile uint64_t *)(volatile void *)((volatile uint8_t *)fbp + (uint64_t)y * pitch);
+				for (uint32_t x = 0; x < w / 2; x++) { uint64_t v = p[x]; q[x] = (v & 0x0000ff000000ff00ULL) | ((v >> 16) & 0x000000ff000000ffULL) | ((v & 0x000000ff000000ffULL) << 16) | 0xff000000ff000000ULL; }
+			}
+		} else {         /* shrink to the panel's width, centred, averaging four neighbours */
+			static uint16_t sx[PW]; static uint32_t sxw; uint32_t ph = (uint32_t)((uint64_t)h * PW / w); if (ph > PH) { ph = PH; } uint32_t top = (PH - ph) / 2;
+			if (sxw != w) { for (uint32_t x = 0; x < PW; x++) { uint32_t k = x * w / PW; sx[x] = (uint16_t)(k + 1 < w ? k : w - 2); } sxw = w; }
+			for (uint32_t y = 0; y < ph; y++) {
+				uint32_t sy = y * h / ph; if (sy + 1 >= h) { sy = h - 2; }
+				const uint32_t *a = (const uint32_t *)(const void *)(src + (uint64_t)sy * s->rec.bpr), *b = (const uint32_t *)(const void *)((const uint8_t *)a + s->rec.bpr);
+				volatile uint64_t *q = (volatile uint64_t *)(volatile void *)((volatile uint8_t *)fbp + (uint64_t)(y + top) * pitch);
+				for (uint32_t x = 0; x < PW; x += 2) {
+					uint64_t o = 0;
+					for (uint32_t k = 0; k < 2; k++) {
+						uint32_t i = sx[x + k], p0 = a[i], p1 = a[i + 1], p2 = b[i], p3 = b[i + 1];
+						uint32_t rb = (((p0 & 0xff00ff) + (p1 & 0xff00ff) + (p2 & 0xff00ff) + (p3 & 0xff00ff)) >> 2) & 0xff00ff, g = (((p0 & 0xff00) + (p1 & 0xff00) + (p2 & 0xff00) + (p3 & 0xff00)) >> 2) & 0xff00;
+						o |= (uint64_t)((rb >> 16) | ((rb & 0xff) << 16) | g | 0xff000000u) << (32 * k);
+					}
+					q[x / 2] = o;
+				}
+			}
 		}
 	}
 	s->release();
@@ -303,7 +326,8 @@ GizaDisplayClient::externalMethod(uint32_t sel, IOExternalMethodArguments *a, IO
 	case 8: OUT(2); out[0] = DW; out[1] = DH; return kIOReturnSuccess;
 	case 0x12: OUT(1); out[0] = 1; return kIOReturnSuccess;
 	case 0x19: OUT(1); out[0] = 1; return kIOReturnSuccess;
-	case 0x1d: if (a->structureOutputSize < 8) { return kIOReturnBadArgument; } ((float *)a->structureOutput)[0] = 107.6f; ((float *)a->structureOutput)[1] = 172.2f; a->structureOutputSize = 8; return kIOReturnSuccess;   /* millimetres */
+	case 0x1c: OUT(1); out[0] = 326; return kIOReturnSuccess;   /* dots per inch */
+	case 0x1d: if (a->structureOutputSize < 8) { return kIOReturnBadArgument; } ((float *)a->structureOutput)[0] = 119.7f; ((float *)a->structureOutput)[1] = 159.6f; a->structureOutputSize = 8; return kIOReturnSuccess;   /* millimetres */
 	case 0x48: { if (ni < 4) { return kIOReturnBadArgument; } uint32_t k = (uint32_t)in[2]; static int n48; if (n48 < 6) { n48++; IOLog("giza display: refresh signal %d %s, port %p\n", k, in[0] ? "on" : "off", k < 8 ? port[k] : NULL); } if (k > 7) { return kIOReturnBadArgument; }
 		IOLockLock(fb->lk); if (in[0] && port[k]) { setAsyncReference64(ref[k], port[k], in[0], in[1], owner);   /* with the task, so the message uses the 64-bit layout */ on[k] = true; fb->watchers->setObject(this); if (k == VSYNC && !fb->running) { fb->running = true; fb->due = mach_absolute_time(); fb->arm(); } } else { on[k] = false; } IOLockUnlock(fb->lk); return kIOReturnSuccess; }
 	case 6: case 0xa: case 0xb: case 0xc: case 0xd: case 0x10: case 0x11: case 0x13: case 0x14: case 0x16: case 0x1b: case 0x1e: case 0x1f: case 0x21: case 0x22: case 0x23: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x37: case 0x39: case 0x45: case 0x49: case 0x4d: case 0x50: return kIOReturnSuccess;
