@@ -77,5 +77,5 @@ GizaPlatformExpert::start(IOService * provider)
 
 const char * GizaPlatformExpert::deleteList(void) { return "()"; }
 const char * GizaPlatformExpert::excludeList(void) { return "('chosen','memory','options','aliases','defaults','cpus')"; }
-bool GizaPlatformExpert::getMachineName(char * name, int maxLength) { strlcpy(name, "giza", maxLength); return true; }
-bool GizaPlatformExpert::getModelName(char * name, int maxLength) { strlcpy(name, "Fire HD 8 (giza)", maxLength); return true; }
+bool GizaPlatformExpert::getMachineName(char * name, int maxLength) { strlcpy(name, "iPad5,1", maxLength); return true; }
+bool GizaPlatformExpert::getModelName(char * name, int maxLength) { strlcpy(name, "J96AP", maxLength); return true; }
