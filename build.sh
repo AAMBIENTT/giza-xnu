@@ -113,8 +113,9 @@ plugins() {
   "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_kec.c" -o "$W/giza_kec.o" || return 1
   "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_policy.c" -o "$W/giza_policy.o" || return 1
   "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_touch.c" -o "$W/giza_touch.o" || return 1
+  "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_gpu.c" -o "$W/giza_gpu.o" || return 1
   "${C[@]}" -DXNU_KERNEL_PRIVATE=1 "${I[@]}" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" -c "$ROOT/files/giza_card.c" -o "$W/giza_card.o" || return 1
-  o+=("$W/giza_kec.o" "$W/giza_policy.o" "$W/giza_touch.o" "$W/giza_card.o")
+  o+=("$W/giza_kec.o" "$W/giza_policy.o" "$W/giza_touch.o" "$W/giza_gpu.o" "$W/giza_card.o")
   for f in kern_init kern_support kern_synch; do
     "${C[@]}" -DXNU_KERNEL_PRIVATE -DMACH_KERNEL_PRIVATE -DABSOLUTETIME_SCALAR_TYPE -DNEEDS_SCHED_CALL_T -D__PTHREAD_EXPOSE_INTERNALS__ -Dcurrent_uthread=pt_current_uthread -Dpthread_kern=pt_pthread_kern \
       -I "$K/PrivateHeaders" -I "$K/Headers" -I "$S/PrivateHeaders" -I "$S/Headers" -I "$W/xnu/EXTERNAL_HEADERS" -I "$W/tc" \

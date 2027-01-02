@@ -17,6 +17,7 @@ extern "C" {
 #include <kern/clock.h>
 extern volatile uint32_t *giza_screen_pixels(uint32_t *pitch);
 extern void giza_screen_take(void);
+extern int giza_gpu_slots(void), giza_gpu_map(int, uint32_t, uint64_t), giza_gpu_flush(void), giza_gpu_draw(int);
 extern void giza_port_limit(mach_port_t port, unsigned int n);
 }
 #define RECSIZE 0xdd0
@@ -264,6 +265,22 @@ IOMobileFramebuffer::newUserClient(task_t t, void *sec, UInt32 type, OSDictionar
 	if (!c->initWithTask(t, sec, type) || !c->attach(this) || !c->start(this)) { c->release(); return kIOReturnError; }
 	*h = c; return kIOReturnSuccess;
 }
+/* hand the frame to the graphics chip. It keeps the last few frame buffers mapped; they are held until their place is needed. */
+static bool
+gpu_show(GizaSurface *s)
+{
+	static struct { GizaSurface *s; uint32_t used; } slot[4]; static uint32_t now; int n = giza_gpu_slots(), k = -1, old = 0;
+	if (!n || s->rec.w != DW || s->rec.h != DH || s->rec.bpr != DW * 4 || (s->rec.off & PAGE_MASK)) { return false; }
+	for (int i = 0; i < n; i++) { if (slot[i].s == s) { k = i; } if (slot[i].used < slot[old].used) { old = i; } }
+	if (k < 0) {
+		k = old; if (slot[k].s) { slot[k].s->own->complete(); OSSafeReleaseNULL(slot[k].s); }
+		if (s->own->prepare() != kIOReturnSuccess) { return false; }
+		bool bad = false; for (uint32_t o = 0; o < DW * DH * 4 && !bad; o += PAGE_SIZE) { IOByteCount l = 0; uint64_t pa = s->own->getPhysicalSegment(s->rec.off + o, &l, kIOMemoryMapperNone); bad = !pa || l < PAGE_SIZE || giza_gpu_map(k, o, pa); }
+		if (giza_gpu_flush() || bad) { s->own->complete(); return false; }
+		s->retain(); slot[k].s = s;
+	}
+	slot[k].used = ++now; return giza_gpu_draw(k) == 0;
+}
 /* copy a finished frame to the panel. The panel wants red first, surfaces are blue first. */
 void
 IOMobileFramebuffer::show(uint32_t id, const uint32_t *)
@@ -273,7 +290,10 @@ IOMobileFramebuffer::show(uint32_t id, const uint32_t *)
 	if (fbp && s->own && s->rec.bpe == 4 && s->rec.bpr >= (uint64_t)s->rec.w * 4) {
 		if (!frames++) { IOLog("giza: first frame from the window server, surface %d %dx%d %08x\n", id, s->rec.w, s->rec.h, s->rec.fmt); giza_screen_take(); }
 		const uint8_t *src = (const uint8_t *)s->own->getBytesNoCopy() + s->rec.off; uint32_t w = s->rec.w, h = s->rec.h;
-		if (w <= PW) {   /* fits: copy as is */
+		static IOLock *one; if (!one) { one = IOLockAlloc(); } IOLockLock(one); bool g = gpu_show(s); IOLockUnlock(one);
+		static int mark = -1, since; if (mark != g || ++since > 30) { mark = g; since = 0; for (int y = 6; y < 14; y++) { for (int x = 6; x < 14; x++) { *(volatile uint32_t *)(volatile void *)((volatile uint8_t *)fbp + y * pitch + x * 4) = g ? 0xff00c000u : 0xff0080ffu; } } }   /* corner dot: green = graphics chip, orange = processor */
+		if (g) {
+		} else if (w <= PW) {   /* fits: copy as is */
 			if (h > PH) { h = PH; }
 			for (uint32_t y = 0; y < h; y++) {
 				const uint64_t *p = (const uint64_t *)(const void *)(src + (uint64_t)y * s->rec.bpr); volatile uint64_t *q = (volatile uint64_t *)(volatile void *)((volatile uint8_t *)fbp + (uint64_t)y * pitch);

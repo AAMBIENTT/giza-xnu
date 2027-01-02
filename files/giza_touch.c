@@ -129,7 +129,7 @@ g_restart(unsigned int type)
 	for (;;) { delay(1000); }
 }
 
-extern void giza_card_start(volatile uint32_t *);
+extern void giza_card_start(volatile uint32_t *), giza_gpu_start(volatile uint32_t *);
 void giza_touch_start(void);
 void
 giza_touch_start(void)
@@ -143,6 +143,7 @@ giza_touch_start(void)
 		return;
 	}
 	giza_card_start(box);
+	giza_gpu_start(box);
 	gpio = (volatile u32 *)ml_io_map(0x10005000, 0x1000);
 	wrap = (volatile u32 *)ml_io_map(0x1000d000, 0x1000);
 	keypad = (volatile uint16_t *)ml_io_map(0x10010000, 0x1000);
