@@ -23,6 +23,7 @@ public:
 };
 
 extern void giza_display_start(IOService *);
+extern void giza_keys_start(void);
 static volatile bool gGizaReady;
 
 /* StartIOKit calls this so BSD never races ahead of the platform expert. */
@@ -68,6 +69,7 @@ GizaPlatformExpert::start(IOService * provider)
 	OSSafeReleaseNULL(chosen);
 	registerService();
 	giza_display_start(this);
+	giza_keys_start();
 	IOLog("giza: platform ready\n");
 	gGizaReady = true;
 	return true;
