@@ -13,6 +13,7 @@ struct cs_blob;
 extern const unsigned char *csblob_get_cdhash(struct cs_blob *);
 extern int memcmp(const void *, const void *, size_t);
 #include <kern/cs_blobs.h>
+#include <kern/task.h>
 
 extern int printf(const char *, ...);
 
@@ -66,7 +67,32 @@ giza_check_signature(__unused struct vnode *vp, __unused struct label *l, __unus
 	return 0;
 }
 
-static struct mac_policy_ops giza_ops = { .mpo_policy_syscall = giza_policy_syscall, .mpo_vnode_check_signature = giza_check_signature };
+/*
+ * A few privileged operations are open to programs that Apple signed with the matching permission. Only programs on the trust
+ * list count: writing the same permission into some other program gains nothing. Anything not named here stays root-only.
+ */
+extern struct proc *current_proc(void);
+extern int csproc_get_platform_binary(struct proc *);
+extern _Bool IOTaskHasEntitlement(task_t, const char *);
+static int
+giza_priv_grant(__unused kauth_cred_t cred, int priv)
+{
+	static const struct { int priv; const char *name; } need[] = {
+		{ 1008, "com.apple.private.kernel.work-interval" },               /* PRIV_WORK_INTERVAL */
+		{ 14004, "com.apple.private.vfs.dataless-resolver" },             /* PRIV_VFS_DATALESS_RESOLVER */
+		{ 14005, "com.apple.private.vfs.dataless-manipulation" },         /* PRIV_VFS_DATALESS_MANIPULATION */
+	};
+	static int said[24], n; int i;
+	if (!csproc_get_platform_binary(current_proc())) { return EPERM; }
+	for (i = 0; i < (int)(sizeof(need) / sizeof(need[0])); i++) {
+		if (need[i].priv == priv && IOTaskHasEntitlement(current_task(), need[i].name)) { return 0; }
+	}
+	for (i = 0; i < n; i++) { if (said[i] == priv) { return EPERM; } }
+	if (n < 24) { said[n++] = priv; printf("giza: privilege %d refused to %d\n", priv, proc_pid(current_proc())); }
+	return EPERM;
+}
+
+static struct mac_policy_ops giza_ops = { .mpo_priv_grant = giza_priv_grant, .mpo_policy_syscall = giza_policy_syscall, .mpo_vnode_check_signature = giza_check_signature };
 static struct mac_policy_conf giza_conf = {
 	.mpc_name = "AMFI",
 	.mpc_fullname = "giza policy: dyld answers, Apple trust list",
