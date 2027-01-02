@@ -13,7 +13,7 @@ add $R/System/Library/CoreServices/SystemVersion.plist /System/Library/CoreServi
 while read -r f; do add "$M/$f" "/$f" 644; done < /tmp/bf
 for s in $SERVICES; do [ -f $M/System/Library/LaunchDaemons/$s.plist ] || { echo "error: no service $s"; exit 1; }; add $M/System/Library/LaunchDaemons/$s.plist /System/Library/LaunchDaemons/$s.plist 644; b=$(python3 -c "import plistlib,sys;p=plistlib.load(open(sys.argv[1],'rb'));print((p.get('ProgramArguments') or [p.get('Program','')])[0])" $M/System/Library/LaunchDaemons/$s.plist); [ -z "$b" ] || grep -qxF "$b" /tmp/badd 2>/dev/null || [ -f "st$b" ] || add "$M$b" "$b"; done
 for x in $EXTRA; do ( cd $M; find $x -type f ) | while read -r f; do add "$M/$f" "/$f" 644; done; done
-add /tmp/hello.txt /hello.txt 644; add cg/start /sbin/giza-start; add cg/init /usr/local/sbin/launchd.development; add var.tpl /giza-var.tpl 644; add cg/home /sbin/giza-home; add sb/rec /sbin/rec; add $R/System/Library/Filesystems/hfs.fs/Contents/Resources/mount_hfs /System/Library/Filesystems/hfs.fs/Contents/Resources/mount_hfs
+add /tmp/hello.txt /hello.txt 644; add cg/start /sbin/giza-start; add cg/init /usr/local/sbin/launchd.development; add var.tpl /giza-var.tpl 644; add cg/home /sbin/giza-home; add sb/rec /sbin/rec; add sb/touch /sbin/giza-touch; add $R/System/Library/Filesystems/hfs.fs/Contents/Resources/mount_hfs /System/Library/Filesystems/hfs.fs/Contents/Resources/mount_hfs
 for j in $JOBS; do lhb/hfs/hfsplus sys/big.hfs rm /System/Library/LaunchDaemons/$j.plist >/dev/null 2>&1 || true; add jobs-big/$j.plist /System/Library/LaunchDaemons/$j.plist 644; done
 $T $O chmod 755 /System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64 > /dev/null
 $T $O ls /sbin; echo "$(wc -l < /tmp/bf) resource files"

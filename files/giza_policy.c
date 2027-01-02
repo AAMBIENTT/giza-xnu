@@ -107,6 +107,31 @@ static mac_policy_handle_t giza_handle;
  * (extensions, containers, protected system files) is reported as not supported.
  */
 struct sandbox_query { user_addr_t result; uint64_t pid, pidversion, op, arg, flags, rest[5]; };
+/*
+ * "May I use this open file this way?" (call 12: file descriptor, access() style mode). With no sandbox the answer is
+ * whatever the ordinary owner and mode checks say for the caller, so ask those.
+ */
+#include <sys/vnode.h>
+#include <sys/kauth.h>
+#include <sys/file.h>
+#include <sys/unistd.h>
+static int
+giza_may_use(user_addr_t arg)
+{
+	uint64_t a[2]; vnode_t vp = NULL; int e; kauth_action_t need = 0;
+	if ((e = copyin(arg, a, sizeof(a)))) { return e; }
+	if ((e = file_vnode((int)a[0], &vp))) { return e; }
+	if ((e = vnode_getwithref(vp)) == 0) {
+		int dir = vnode_isdir(vp);
+		if (a[1] & R_OK) { need |= dir ? KAUTH_VNODE_LIST_DIRECTORY : KAUTH_VNODE_READ_DATA; }
+		if (a[1] & W_OK) { need |= dir ? (KAUTH_VNODE_ADD_FILE | KAUTH_VNODE_ADD_SUBDIRECTORY) : KAUTH_VNODE_WRITE_DATA; }
+		if (a[1] & X_OK) { need |= dir ? KAUTH_VNODE_SEARCH : KAUTH_VNODE_EXECUTE; }
+		e = need ? vnode_authorize(vp, NULL, need, vfs_context_current()) : 0;
+		vnode_put(vp);
+	}
+	file_drop((int)a[0]);
+	return e;
+}
 static int
 giza_sandbox_syscall(struct proc *p, int call, user_addr_t arg)
 {
@@ -120,6 +145,8 @@ giza_sandbox_syscall(struct proc *p, int call, user_addr_t arg)
 		if ((error = copyin(arg, &q, __offsetof(struct sandbox_query, rest)))) { return error; }
 		if (q.op < 0x100) { return copyout(&no, q.result, sizeof(no)); }
 		(void)i; if (said < 24) { said++; printf("giza: sandbox question %d from pid %d not answered\n", (int)q.op, proc_pid(p)); }
+	} else if (call == 12) {
+		return giza_may_use(arg);
 	} else if (call != 4 && said < 24) {      /* 4 = container path: nothing here lives in a container */ said++; printf("giza: sandbox call %d from pid %d not supported\n", call, proc_pid(p)); }
 	return ENOSYS;
 }
