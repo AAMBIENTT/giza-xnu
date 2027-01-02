@@ -49,6 +49,14 @@ GizaKeyClient::externalMethod(uint32_t sel, IOExternalMethodArguments *a, IOExte
 	case 0x00: return kIOReturnSuccess;   /* open */
 	case 0x0e: OUT(BAG);                  /* which bag is the system bag */
 	case 0x07: OUT(STATE);                /* lock state */
+	case 0x1a: case 0x1b: case 0x64: case 0x65: return kIOReturnSuccess;   /* hold or release "stay unlocked": it never locks */
+	case 0x11: case 0x23: {               /* device state: a DER set of (name, number) pairs */
+		static const struct { const char *k; uint8_t v; } f[] = {
+			{"ss", STATE}, {"sls", 3 /* unlocked, no passcode set */}, {"sb", 0}, {"sfa", 0}, {"sgs", 0}, {"sas", 0}, {"sgpe", 0}, {"srcd", 0}, {"sr", 0} };
+		uint8_t b[128]; uint32_t n = 2; if (!a->structureOutput) { return kIOReturnBadArgument; }
+		for (auto &e : f) { uint8_t l = (uint8_t)strlen(e.k); b[n++] = 0x30; b[n++] = (uint8_t)(l + 5); b[n++] = 0x0c; b[n++] = l; memcpy(b + n, e.k, l); n += l; b[n++] = 2; b[n++] = 1; b[n++] = e.v; }
+		b[0] = 0x31; b[1] = (uint8_t)(n - 2); if (n - 2 > 127 || a->structureOutputSize < n) { return kIOReturnNoSpace; }
+		memcpy(a->structureOutput, b, n); a->structureOutputSize = n; return kIOReturnSuccess; }
 	default: break;
 	}
 	/* name each kind of request once per program, so the log shows what is really needed */

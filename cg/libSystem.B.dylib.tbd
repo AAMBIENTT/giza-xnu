@@ -6,5 +6,5 @@ current-version: 1
 compatibility-version: 1
 exports:
   - archs: [ arm64 ]
-    symbols: [ ___error, __exit, _access, _calloc, _chdir, _chmod, _chown, _close, _closedir, _dup2, _execv, _execve, _fcntl, _fflush, _free, _kill, _mkdir, _open, _opendir, _pipe, _posix_spawn, _posix_spawn_file_actions_addclose, _posix_spawn_file_actions_adddup2, _posix_spawn_file_actions_destroy, _posix_spawn_file_actions_init, _printf, _pwrite, _qsort, _read, _readdir, _reboot, _sleep, _snprintf, _strcmp, _strlen, _strrchr, _symlink, _sysctl, _sysctlbyname, _time, _usleep, _waitpid, _memcpy, _memset, _bzero, _memset_pattern16, ___chkstk_darwin, _memmove, dyld_stub_binder ]
+    symbols: [ ___error, __exit, _access, _calloc, _chdir, _chmod, _chown, _close, _closedir, _dup2, _execv, _execve, _fcntl, _fflush, _fork, _free, _kill, _mkdir, _open, _opendir, _pipe, _posix_spawn, _posix_spawn_file_actions_addclose, _posix_spawn_file_actions_adddup2, _posix_spawn_file_actions_destroy, _posix_spawn_file_actions_init, _printf, _pwrite, _qsort, _read, _readdir, _reboot, _sleep, _snprintf, _strcmp, _strlen, _strrchr, _symlink, _sysctl, _sysctlbyname, _time, _usleep, _waitpid, _write, _memcpy, _memset, _bzero, _memset_pattern16, ___chkstk_darwin, _memmove, dyld_stub_binder ]
 ...

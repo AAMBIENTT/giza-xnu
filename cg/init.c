@@ -6,8 +6,14 @@ static int run(char*const*a){ int p=0,st=-1,e=posix_spawn(&p,a[0],0,0,a,env); if
 extern long read(int,void*,size_t), pwrite(int,const void*,size_t,long);
 /* copy an empty, already formatted file system onto the memory disk: pairs of 4 KB blocks, position then contents */
 static int fill(void){ static unsigned char b[8192] __attribute__((aligned(4096))); int f=open("/giza-var.tpl",0), d=open("/dev/rmd2",1), n=0; if(f<0||d<0) return 0x200; while(read(f,b,8192)==8192){ if(pwrite(d,b+4096,4096,*(long*)b)!=4096) return 0x300; n++; } close(f); close(d); return n?0:0x400; }
+extern int fork(void); extern void _exit(int);
+extern long write(int,const void*,size_t);
+/* A key bag file in the layout keybagd expects, with a label instead of keys: this tablet has no secure element and encrypts nothing. */
+static const char bag[]="<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>KeyBagKeys</key><data>Z2l6YS1uby1rZXlzLWhlcmU=</data></dict></plist>\n";
 int main(int ac,char**av,char**envp){ int c=open("/dev/console",2); if(c>=0){ dup2(c,0); dup2(c,1); dup2(c,2); if(c>2) close(c); }
     if(!access("/dev/rmd2",0)){ int r=fill(); char*const m[]={"/System/Library/Filesystems/hfs.fs/Contents/Resources/mount_hfs","/dev/md2","/private/var",0}; int q=r?-1:run(m); int bad=0;
         if(!q&&!chdir("/private/var")){ for(unsigned i=0;i<sizeof D/sizeof*D;i++){ if(mkdir(D[i].p,0755)) bad++; if(chown(D[i].p,D[i].u,D[i].g)|chmod(D[i].p,D[i].m)) bad++; } chdir("/"); }
-        { char*const k[]={"/sbin/rec","/usr/libexec/keybagd","--init",0}; if(!q&&!access("/giza-keybagd-init",0)){ printf("giza: keybagd --init starting\n"); fflush(0); int x=run(k); printf("giza: keybagd --init %x\n",x); fflush(0); } } printf("giza: writable /var: format %x mount %x, %d problems\n",r,q,bad); } else printf("giza: no memory disk, /var stays read-only\n");
+        { char*const k[]={"/sbin/rec","/usr/libexec/keybagd","--init",0}; if(!q&&!access(k[1],0)){ int b=open("/private/var/keybags/systembag.kb",0x601,0600); if(b>=0){ write(b,bag,sizeof bag-1); close(b); } printf("giza: keybagd --init starting\n"); fflush(0); int x=run(k); printf("giza: keybagd --init %x\n",x); fflush(0); } } printf("giza: writable /var: format %x mount %x, %d problems\n",r,q,bad); } else printf("giza: no memory disk, /var stays read-only\n");
+    /* Apple's notification code treats process numbers below 10 as "too early", so use them up first */
+    for(int i=0;i<12;i++){ int p=fork(); if(!p) _exit(0); if(p>0) waitpid(p,0,0); if(p>12) break; }
     fflush(0); for(int i=0;i<3;i++) close(i); char*a[]={"/sbin/launchd",0}; (void)ac; (void)av; execve("/sbin/launchd",a,envp); { extern int*__error(void); int e=*__error(); c=open("/dev/console",2); dup2(c,1); printf("giza: launchd did not start, error %d\n",e); fflush(0); for(;;) sleep(60); } }
