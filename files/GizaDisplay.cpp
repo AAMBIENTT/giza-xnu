@@ -176,7 +176,7 @@ GizaSurfaceClient::externalMethod(uint32_t sel, IOExternalMethodArguments *a, IO
 	case 1: { if (!ni) { return kIOReturnBadArgument; } IOLockLock(lk); for (Ent **p = &list; *p; p = &(*p)->next) { if ((*p)->s->rec.id == (uint32_t)in[0]) { Ent *e = *p; if (--e->refs) { IOLockUnlock(lk); return kIOReturnSuccess; } *p = e->next; IOLockUnlock(lk); drop(e); return kIOReturnSuccess; } } IOLockUnlock(lk); return kIOReturnNotFound; }
 	case 4: { GizaSurface *s = ni ? GizaSurface::find((uint32_t)in[0]) : NULL; return s ? give(s, a) : kIOReturnNotFound; }
 	case 0x22: { OSObject *o = NULL; if (!ni || copyObjectForPortNameInTask(owner, (mach_port_name_t)in[0], &o) != kIOReturnSuccess || !o) { return kIOReturnBadArgument; } GizaSurface *s = OSDynamicCast(GizaSurface, o); if (!s) { o->release(); return kIOReturnBadArgument; } return give(s, a, true); }
-	case 0x23: { GizaSurface *s = ni ? GizaSurface::find((uint32_t)in[0]) : NULL; mach_port_name_t n = 0; if (!s) { return kIOReturnNotFound; } ret = copyPortNameForObjectInTask(owner, s, &n); if (ret != kIOReturnSuccess) { s->release(); return ret; } a->scalarOutput[0] = n; a->scalarOutputCount = 1; return ret; }
+	case 0x23: { GizaSurface *s = ni ? GizaSurface::find((uint32_t)in[0]) : NULL; mach_port_name_t n = 0; if (!s) { return kIOReturnNotFound; } ret = copyPortNameForObjectInTask(owner, s, &n); s->release();   /* the port keeps its own reference */ if (ret != kIOReturnSuccess) { return ret; } a->scalarOutput[0] = n; a->scalarOutputCount = 1; return ret; }
 	case 2: case 3: {
 		if (a->structureInputSize < 8) { return kIOReturnBadArgument; }
 		const uint32_t *q = (const uint32_t *)a->structureInput; IOLockLock(lk); Ent *e = get(q[0]); if (!e) { IOLockUnlock(lk); return kIOReturnNotFound; }
