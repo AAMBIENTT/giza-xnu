@@ -1,5 +1,5 @@
 import re,sys
-s=open(sys.argv[1]).read(); s=re.sub(r'/\*.*?\*/','',s,flags=re.S); ext=' '.join(re.findall(r'extern ([^;]*);',s)); syms=set(re.findall(r'[ *](\w+)\(',ext))|set(re.findall(r'\b(?:__stdoutp|k(?:CT|CF)\w+)',ext)); syms={x for x in syms if re.match('[a-zA-Z_]',x)}-{'void','int'}
+s=open(sys.argv[1]).read(); s=re.sub(r'/\*.*?\*/','',s,flags=re.S); ext=' '.join(re.findall(r'extern ([^;]*);',s)); syms=set(re.findall(r'[ *](\w+)\(',ext))|set(re.findall(r'\b(?:__stdoutp|mach_task_self_|k(?:CT|CF)\w+)',ext)); syms={x for x in syms if re.match('[a-zA-Z_]',x)}-{'void','int'}
 L=[('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation','k?CF'),('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics','CG'),('/System/Library/Frameworks/CoreText.framework/CoreText','k?CT'),('/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit','IO'),('/usr/lib/libobjc.A.dylib','objc_|sel_|class_|object_|method_'),('/usr/lib/libSystem.B.dylib','')]
 rest=set(syms)
 for p,t in L:

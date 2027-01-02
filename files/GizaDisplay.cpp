@@ -326,11 +326,12 @@ GizaDisplayClient::externalMethod(uint32_t sel, IOExternalMethodArguments *a, IO
 	case 8: OUT(2); out[0] = DW; out[1] = DH; return kIOReturnSuccess;
 	case 0x12: OUT(1); out[0] = 1; return kIOReturnSuccess;
 	case 0x19: OUT(1); out[0] = 1; return kIOReturnSuccess;
+	case 0x31: OUT(1); out[0] = 1; return kIOReturnSuccess;   /* may this frame buffer be reused? Always: a frame is copied to the panel at once */
 	case 0x1c: OUT(1); out[0] = 326; return kIOReturnSuccess;   /* dots per inch */
 	case 0x1d: if (a->structureOutputSize < 8) { return kIOReturnBadArgument; } ((float *)a->structureOutput)[0] = 119.7f; ((float *)a->structureOutput)[1] = 159.6f; a->structureOutputSize = 8; return kIOReturnSuccess;   /* millimetres */
 	case 0x48: { if (ni < 4) { return kIOReturnBadArgument; } uint32_t k = (uint32_t)in[2]; static int n48; if (n48 < 6) { n48++; IOLog("giza display: refresh signal %d %s, port %p\n", k, in[0] ? "on" : "off", k < 8 ? port[k] : NULL); } if (k > 7) { return kIOReturnBadArgument; }
 		IOLockLock(fb->lk); if (in[0] && port[k]) { setAsyncReference64(ref[k], port[k], in[0], in[1], owner);   /* with the task, so the message uses the 64-bit layout */ on[k] = true; fb->watchers->setObject(this); if (k == VSYNC && !fb->running) { fb->running = true; fb->due = mach_absolute_time(); fb->arm(); } } else { on[k] = false; } IOLockUnlock(fb->lk); return kIOReturnSuccess; }
-	case 6: case 0xa: case 0xb: case 0xc: case 0xd: case 0x10: case 0x11: case 0x13: case 0x14: case 0x16: case 0x1b: case 0x1e: case 0x1f: case 0x21: case 0x22: case 0x23: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x37: case 0x39: case 0x45: case 0x49: case 0x4d: case 0x50: return kIOReturnSuccess;
+	case 6: case 0xa: case 0xb: case 0xc: case 0xd: case 0x10: case 0x11: case 0x13: case 0x14: case 0x16: case 0x1b: case 0x1e: case 0x1f: case 0x21: case 0x22: case 0x23: case 0x32: case 0x33: case 0x34: case 0x35: case 0x37: case 0x39: case 0x45: case 0x49: case 0x4d: case 0x50: return kIOReturnSuccess;
 	case 0xf: for (uint32_t i = 0; i < a->scalarOutputCount; i++) { out[i] = 0; } return kIOReturnSuccess;   /* colour remap: off */
 	case 0x4a: return kIOReturnUnsupported;   /* optional frame details */
 	default: IOLog("giza display: call %#x not supported (%d in, %d out)\n", sel, ni, a->scalarOutputCount); return kIOReturnUnsupported;

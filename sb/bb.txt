@@ -1,0 +1,18 @@
+# run for SECS; TAPS="t:x:y,t:x0:y0:x1:y1" (seconds); keep a picture whenever the screen changes -> /tmp/shots/NNN.png
+import os,shutil,hashlib
+from PIL import Image
+shutil.rmtree('/tmp/shots',ignore_errors=True); os.makedirs('/tmp/shots'); T=float(os.environ.get('SECS','48')); tl=sorted([list(map(float,x.split(':'))) for x in os.environ.get('TAPS','').split(',') if x]); t0=time.time(); last=None
+def tch(n,x,y): w32([n,int(x)|int(y)<<16],0x44514020)
+while time.time()-t0<T:
+    if tl and time.time()-t0>=tl[0][0]:
+        q=tl.pop(0)
+        if len(q)==3: tch(1,q[1],q[2]); time.sleep(.35); tch(0,q[1],q[2])
+        else:
+            for i in range(13): tch(1,q[1]+(q[3]-q[1])*i/12,q[2]+(q[4]-q[2])*i/12); time.sleep(.12)
+            tch(0,q[3],q[4])
+    try: shot('o.png'); im=Image.open('o.png').convert('RGB'); h=hashlib.md5(im.crop((0,107,800,1195)).tobytes()).hexdigest()
+    except Exception as e: time.sleep(.5); continue
+    if h!=last: last=h; im.save('/tmp/shots/%03d.png'%int(time.time()-t0))
+    time.sleep(1)
+shot('m0.png'); open('log.txt','w').write('')
+qmp('pmemsave',val=0x50000000,size=0x49600000,filename='/tmp/ramk.bin')
